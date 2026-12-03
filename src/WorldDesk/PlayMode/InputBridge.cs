@@ -273,11 +273,11 @@ public sealed class InputBridge : IDisposable
 
         // ── Exit conditions ───────────────────────────────────────────────────
 
-        if (isDown && k.vkCode == VK_ESCAPE)
-        {
-            TriggerExit();
-            return new IntPtr(1);   // consume — prevents Esc opening Start menu
-        }
+        // NOTE: Esc is intentionally NOT an exit trigger.
+        // Esc keyup passes through to the foreground app, which in Kiro blurs the
+        // chat composer → W fires a shortcut instead of typing.  More importantly,
+        // most 3D worlds use Esc for their own menus/pause — it should reach them.
+        // Ctrl+Alt+P is the only exit.
 
         if (isDown && k.vkCode == VK_TAB && altDown)
         {
