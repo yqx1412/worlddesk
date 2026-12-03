@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WorldDesk Test World</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    width: 100vw; height: 100vh; overflow: hidden;
+    background: #030312;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .scene {
+    width: 220px; height: 220px;
+    transform-style: preserve-3d;
+    animation: orbit 8s linear infinite;
+  }
+  @keyframes orbit { to { transform: rotateY(360deg) rotateX(20deg); } }
+  .face {
+    position: absolute;
+    width: 220px; height: 220px;
+    border: 2px solid rgba(100,180,255,0.4);
+    background: rgba(30,80,160,0.18);
+    display: flex; align-items: center; justify-content: center;
+    font: 600 14px/1 system-ui, sans-serif;
+    color: rgba(140,200,255,0.7);
+    letter-spacing: .08em;
+  }
+  .front  { transform: translateZ(110px); }
+  .back   { transform: rotateY(180deg) translateZ(110px); }
+  .left   { transform: rotateY(-90deg) translateZ(110px); }
+  .right  { transform: rotateY(90deg)  translateZ(110px); }
+  .top    { transform: rotateX(90deg)  translateZ(110px); }
+  .bottom { transform: rotateX(-90deg) translateZ(110px); }
+  .label {
+    position: fixed; bottom: 32px; left: 50%;
+    transform: translateX(-50%);
+    color: rgba(100,180,255,0.5);
+    font: 13px/1 system-ui, sans-serif; letter-spacing: .12em;
+  }
+  /* Subtle star field */
+  canvas { position: fixed; inset: 0; z-index: -1; }
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+<div class="scene">
+  <div class="face front">WORLD DESK</div>
+  <div class="face back">WORLD DESK</div>
+  <div class="face left">WORLD DESK</div>
+  <div class="face right">WORLD DESK</div>
+  <div class="face top">WORLD DESK</div>
+  <div class="face bottom">WORLD DESK</div>
+</div>
+<p class="label">Week 1 test world — WebView2 is live</p>
+<script>
+  const c = document.getElementById('stars');
+  const ctx = c.getContext('2d');
+  const stars = Array.from({length: 200}, () => ({
+    x: Math.random(), y: Math.random(),
+    r: Math.random() * 1.4 + 0.3,
+    a: Math.random()
+  }));
+  function draw() {
+    c.width = innerWidth; c.height = innerHeight;
+    ctx.clearRect(0, 0, c.width, c.height);
+    for (const s of stars) {
+      s.a += 0.004;
+      ctx.globalAlpha = (Math.sin(s.a) * 0.5 + 0.5) * 0.8;
+      ctx.fillStyle = '#8cc8ff';
+      ctx.beginPath();
+      ctx.arc(s.x * c.width, s.y * c.height, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+</script>
+</body>
+</html>
