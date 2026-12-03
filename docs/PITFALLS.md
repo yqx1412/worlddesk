@@ -157,7 +157,25 @@ constructor parameters and are set correctly.
 
 ---
 
-## 9  `RegisterHotKey` hotkey is consumed by `WH_KEYBOARD_LL`
+## 10  `GetKeyState` returns 0 for modifier keys consumed by your own hook
+
+**What happened:** Keyboard hook checked `GetKeyState(VK_CONTROL)` to detect
+Ctrl+Alt+P. It always returned 0 — Ctrl was never detected as held.
+
+**Why:** `GetKeyState` returns the logical key state built from `WM_KEYDOWN`
+messages posted to windows. When our hook consumes a Ctrl keydown (returns 1),
+no `WM_KEYDOWN` is posted, so the logical state is never updated.
+When P fires, `GetKeyState(Ctrl) = 0` even though Ctrl is physically held.
+
+**Fix:** Use `GetAsyncKeyState` for modifier checks inside a keyboard hook.
+It reads the physical hardware state directly, independent of message posting.
+
+```csharp
+bool ctrlDown = (GetAsyncKeyState(0x11) & 0x8000) != 0; // physical, not logical
+```
+
+---
+
 
 **What happened:** Registered Ctrl+Alt+P as a global hotkey.
 Inside play mode (keyboard hook active), pressing Ctrl+Alt+P did nothing.
