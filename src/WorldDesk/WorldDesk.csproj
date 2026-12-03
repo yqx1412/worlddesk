@@ -2,30 +2,34 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <!-- Disable VS-only packaging steps (no .resw resources; building without VS) -->
-    <AppxGeneratePriEnabled>false</AppxGeneratePriEnabled>
-    <GeneratePriEnabled>false</GeneratePriEnabled>
-    <AppxPackage>false</AppxPackage>
-    <EnableMsixTooling>false</EnableMsixTooling>
-    <DisableMsixProjectCapabilityAddedByProject>true</DisableMsixProjectCapabilityAddedByProject>
-    <WindowsAppSdkDeploymentManagerInitialize>false</WindowsAppSdkDeploymentManagerInitialize>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>WorldDesk</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <UseWinUI>true</UseWinUI>
-    <WindowsPackageType>None</WindowsPackageType>
-    <SelfContained>false</SelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!--
+      WinUI 3 is NOT used for Week 1 (wallpaper host + tray need no XAML).
+      It will be re-added in Week 3 for the settings/library window.
+      Until then, the app is a plain Win32 executable so it has no Windows
+      App Runtime dependency.
+    -->
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250205002" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
+    <!-- WebView2 Evergreen runtime (ships with Edge; available on all modern Windows) -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2651.64" />
   </ItemGroup>
+
+    <PropertyGroup>
+    <!-- WinForms gives us Application.Run() as the STA message pump, which lets
+         WebView2's async init post its continuations back to the UI thread correctly.
+         No extra package needed: UseWindowsForms is part of .NET 8 on Windows. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
 
   <!-- Copy test world to output -->
   <ItemGroup>
@@ -33,20 +37,5 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
-
-  <!--
-    Override VS-only target that calls Microsoft.Build.AppxPackage.dll (not shipped
-    without Visual Studio). Our override just passes through ReferenceCopyLocalPaths
-    so callers still get a valid item list.
-  -->
-  <Target Name="CopyLocalFilesOutputGroup" Returns="@(CopyLocalFilesOutputGroupOutput)">
-    <ItemGroup>
-      <CopyLocalFilesOutputGroupOutput
-          Include="@(ReferenceCopyLocalPaths)"
-          Condition="'%(ReferenceCopyLocalPaths.Extension)' != '.xml'">
-        <TargetPath>%(ReferenceCopyLocalPaths.DestinationSubDirectory)%(ReferenceCopyLocalPaths.Filename)%(ReferenceCopyLocalPaths.Extension)</TargetPath>
-      </CopyLocalFilesOutputGroupOutput>
-    </ItemGroup>
-  </Target>
 
 </Project>

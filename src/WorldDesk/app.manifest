@@ -2,10 +2,7 @@
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity version="1.0.0.0" name="WorldDesk.app"/>
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
-    <windowsSettings>
-      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
-      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">True/PM</dpiAware>
-    </windowsSettings>
+    <!-- DPI awareness set via ApplicationHighDpiMode in .csproj (WinForms) -->
   </application>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
