@@ -46,6 +46,7 @@ public sealed class WallpaperWindow : Form
         _input    = new InputBridge(Handle);
         _playMode = new PlayModeController(Handle, OnPlayModeChanged);
         _input.OnExitRequested = () => _playMode?.ExitPlayMode();
+        _input.OnRestoreFocus  = () => _playMode?.RestoreFocus();
 
         try
         {
@@ -152,16 +153,11 @@ public sealed class WallpaperWindow : Form
 
         if (entered)
         {
-            // Inject a canvas click + requestPointerLock when entering play mode.
-            _ = wv.ExecuteScriptAsync("""
-                (function() {
-                  var c = document.querySelector('canvas');
-                  if (c) {
-                    c.click();
-                    if (c.requestPointerLock) c.requestPointerLock();
-                  }
-                })();
-                """);
+            // Do NOT click the canvas or call requestPointerLock here.
+            // Both cause Chromium to grab OS focus away from the user's app.
+            // The patch layer fakes pointer lock already (no real lock needed).
+            // The Dive In auto-click is handled by the NavigationCompleted hook.
+
             // Show 3-second hint overlay via JS
             _ = wv.ExecuteScriptAsync("""
                 (function() {
