@@ -4,13 +4,15 @@ using WorldDesk.Host;
 namespace WorldDesk.PlayMode;
 
 /// <summary>
-/// Manages play-mode state: global hotkey (Ctrl+Alt+P) and Escape exit.
+/// Manages play-mode state: global hotkey (Ctrl+Alt+P), enter and exit.
 ///
-/// NOTE: The original EVENT_SYSTEM_FOREGROUND hook was removed because
-/// WebView2 (Chromium) calls SetForegroundWindow on itself every time it
-/// receives a CDP mouse event, triggering an immediate exit on the first
-/// mouse move. Alt+Tab detection will be re-added via WH_KEYBOARD_LL in
-/// a later iteration.  For now, exit is Ctrl+Alt+P or Esc only.
+/// NOTE: SetForegroundWindow is intentionally NOT called on exit.
+/// Our wallpaper window never steals OS focus during play mode (input is
+/// intercepted by hooks, not by activating the window), so focus is
+/// undisturbed and needs no restoration.  Calling SetForegroundWindow on
+/// an already-active window sends WM_SETFOCUS to it, which resets its
+/// internal element focus — this was causing the chat composer in Kiro to
+/// lose focus after exit, making W fire a shortcut instead of typing.
 /// </summary>
 public sealed class PlayModeController : IDisposable
 {
@@ -19,26 +21,19 @@ public sealed class PlayModeController : IDisposable
     [DllImport("user32.dll")] static extern IntPtr FindWindowEx(IntPtr hWndParent, IntPtr hWndChildAfter, string? cls, string? title);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
     [DllImport("user32.dll")] static extern int ShowCursor(bool bShow);
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
-    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(uint dwProcessId);
 
     const uint MOD_ALT     = 0x0001;
     const uint MOD_CONTROL = 0x0002;
     const uint VK_P        = 0x50;
-    const uint VK_ESCAPE   = 0x1B;
     const int  HOTKEY_ID   = 1;
     const int  SW_HIDE     = 0;
     const int  SW_SHOW     = 5;
 
-    readonly IntPtr       _hwnd;
-    readonly Action<bool> _onPlayModeChanged;
-    bool                  _inPlayMode;
-    IntPtr                _iconHandle;
-    IntPtr                _prevForeground;   // window that had focus when play mode was entered
+    readonly IntPtr         _hwnd;
+    readonly Action<bool>   _onPlayModeChanged;
+    bool                    _inPlayMode;
+    IntPtr                  _iconHandle;
     System.Threading.Timer? _hintTimer;
-
-    const uint ASFW_ANY = 0xFFFFFFFF;
 
     public bool IsInPlayMode => _inPlayMode;
 
@@ -55,12 +50,6 @@ public sealed class PlayModeController : IDisposable
         if (id == HOTKEY_ID) Toggle();
     }
 
-    public void OnKeyDown(int vk)
-    {
-        if (_inPlayMode && vk == (int)VK_ESCAPE)
-            ExitPlayMode();
-    }
-
     public void Dispose()
     {
         UnregisterHotKey(_hwnd, HOTKEY_ID);
@@ -72,7 +61,6 @@ public sealed class PlayModeController : IDisposable
 
     void EnterPlayMode()
     {
-        _prevForeground = GetForegroundWindow(); // save before hiding everything
         _inPlayMode = true;
         if (_iconHandle != IntPtr.Zero) ShowWindow(_iconHandle, SW_HIDE);
         while (ShowCursor(false) >= 0) { }
@@ -88,14 +76,7 @@ public sealed class PlayModeController : IDisposable
         _hintTimer?.Dispose();
         _hintTimer = null;
         _onPlayModeChanged(false);
-        // Restore keyboard focus to whatever app was in front before play mode.
-        // AllowSetForegroundWindow is needed because our window has no foreground rights.
-        if (_prevForeground != IntPtr.Zero)
-        {
-            AllowSetForegroundWindow(ASFW_ANY);
-            SetForegroundWindow(_prevForeground);
-            _prevForeground = IntPtr.Zero;
-        }
+        // Focus intentionally NOT restored — see class-level comment.
     }
 
     static IntPtr FindDesktopIcons()
