@@ -78,6 +78,26 @@ public sealed class WallpaperWindow : Form
             _controller.Bounds = ClientRectangle;
     }
 
+    protected override void WndProc(ref Message m)
+    {
+        const int WM_DPICHANGED = 0x02E0;
+        if (m.Msg == WM_DPICHANGED)
+        {
+            // Windows gives us the suggested new rect in lParam; use it directly.
+            var rect = (NativeMethods.RECT)System.Runtime.InteropServices.Marshal.PtrToStructure(
+                m.LParam, typeof(NativeMethods.RECT))!;
+            NativeMethods.SetWindowPos(Handle, IntPtr.Zero,
+                rect.Left, rect.Top,
+                rect.Right - rect.Left, rect.Bottom - rect.Top,
+                NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
+            if (_controller != null)
+                _controller.Bounds = ClientRectangle;
+            m.Result = IntPtr.Zero;
+            return;
+        }
+        base.WndProc(ref m);
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing) _controller?.Close();
