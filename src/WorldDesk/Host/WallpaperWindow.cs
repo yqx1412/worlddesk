@@ -1,5 +1,7 @@
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
+using WorldDesk.Patch;
+using WorldDesk.PlayMode;
 
 namespace WorldDesk.Host;
 
@@ -14,6 +16,8 @@ public sealed class WallpaperWindow : Form
 {
     private readonly string _url;
     private CoreWebView2Controller? _controller;
+    private PlayModeController?     _playMode;
+    private InputBridge?            _input;
 
     public WallpaperWindow(string url)
     {
@@ -38,6 +42,10 @@ public sealed class WallpaperWindow : Form
         // Attach AFTER the handle exists (OnLoad guarantees Handle is valid)
         WallpaperHost.Attach(Handle);
 
+        // Input bridge + play mode controller
+        _input    = new InputBridge(Handle);
+        _playMode = new PlayModeController(Handle, OnPlayModeChanged);
+
         try
         {
             string udFolder = Path.Combine(
@@ -59,7 +67,11 @@ public sealed class WallpaperWindow : Form
             wv.Settings.AreDefaultContextMenusEnabled = false;
             wv.Settings.AreDevToolsEnabled            = true; // Week 1: keep on
 
+            // Apply patch layer before page scripts run
+            await PatchLayer.ApplyAsync(wv);
+
             wv.Navigate(_url);
+            _input?.SetWebView(wv);
         }
         catch (Exception ex)
         {
@@ -80,7 +92,19 @@ public sealed class WallpaperWindow : Form
 
     protected override void WndProc(ref Message m)
     {
+        const int WM_HOTKEY     = 0x0312;
+        const int WM_INPUT      = 0x00FF;
         const int WM_DPICHANGED = 0x02E0;
+
+        if (m.Msg == WM_HOTKEY)
+        {
+            _playMode?.OnHotKey((int)m.WParam);
+            return;
+        }
+        if (m.Msg == WM_INPUT)
+        {
+            _input?.OnRawInput(m.LParam);
+        }
         if (m.Msg == WM_DPICHANGED)
         {
             // Windows gives us the suggested new rect in lParam; use it directly.
@@ -100,7 +124,43 @@ public sealed class WallpaperWindow : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _controller?.Close();
+        if (disposing)
+        {
+            _playMode?.Dispose();
+            _input?.Dispose();
+            _controller?.Close();
+        }
         base.Dispose(disposing);
+    }
+
+    // ── Play mode callbacks ───────────────────────────────────────────────────
+
+    void OnPlayModeChanged(bool entered)
+    {
+        if (_controller?.CoreWebView2 is not { } wv) return;
+
+        if (entered)
+        {
+            _input?.Enable();
+            // Show 3-second hint overlay via JS
+            _ = wv.ExecuteScriptAsync("""
+                (function() {
+                  var d = document.createElement('div');
+                  d.id = '__wd_hint';
+                  d.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);' +
+                    'background:rgba(0,0,0,.55);color:#fff;font:14px/1 system-ui;' +
+                    'padding:8px 18px;border-radius:20px;z-index:999999;pointer-events:none;' +
+                    'transition:opacity .4s';
+                  d.textContent = 'Play mode  •  Ctrl+Alt+P or Esc to exit';
+                  document.body.appendChild(d);
+                  setTimeout(function(){d.style.opacity='0';setTimeout(function(){d.remove();},500);},3000);
+                })();
+                """);
+        }
+        else
+        {
+            _input?.Disable();
+            _ = wv.ExecuteScriptAsync("var h=document.getElementById('__wd_hint');if(h)h.remove();");
+        }
     }
 }
