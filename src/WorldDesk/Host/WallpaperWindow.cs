@@ -68,7 +68,15 @@ public sealed class WallpaperWindow : Form
             wv.Settings.AreDefaultContextMenusEnabled = false;
             wv.Settings.AreDevToolsEnabled            = true; // Week 1: keep on
 
-            // Apply patch layer before page scripts run
+            // Auto-start: click the world's entry button after load.
+            // Abyssal Garden uses #d ("Dive in"). Week 3 will read this from world.json.
+            wv.NavigationCompleted += async (_, args) =>
+            {
+                if (args.IsSuccess)
+                    await wv.ExecuteScriptAsync(
+                        "setTimeout(()=>{var e=document.querySelector('#d');if(e)e.click();},800);");
+            };
+
             await PatchLayer.ApplyAsync(wv);
 
             wv.Navigate(_url);
@@ -93,8 +101,8 @@ public sealed class WallpaperWindow : Form
 
     protected override void WndProc(ref Message m)
     {
-        const int WM_HOTKEY     = 0x0312;
-        const int WM_DPICHANGED = 0x02E0;
+        const int WM_HOTKEY       = 0x0312;
+        const int WM_DPICHANGED   = 0x02E0;
 
         if (m.Msg == WM_HOTKEY)
         {
@@ -133,11 +141,27 @@ public sealed class WallpaperWindow : Form
 
     void OnPlayModeChanged(bool entered)
     {
+        // Always enable/disable the input bridge regardless of WebView2 state,
+        // so the keyboard hook is never left dangling after exit.
+        if (entered)
+            _input?.Enable();
+        else
+            _input?.Disable();
+
         if (_controller?.CoreWebView2 is not { } wv) return;
 
         if (entered)
         {
-            _input?.Enable();
+            // Inject a canvas click + requestPointerLock when entering play mode.
+            _ = wv.ExecuteScriptAsync("""
+                (function() {
+                  var c = document.querySelector('canvas');
+                  if (c) {
+                    c.click();
+                    if (c.requestPointerLock) c.requestPointerLock();
+                  }
+                })();
+                """);
             // Show 3-second hint overlay via JS
             _ = wv.ExecuteScriptAsync("""
                 (function() {
@@ -155,7 +179,6 @@ public sealed class WallpaperWindow : Form
         }
         else
         {
-            _input?.Disable();
             _ = wv.ExecuteScriptAsync("var h=document.getElementById('__wd_hint');if(h)h.remove();");
         }
     }
