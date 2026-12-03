@@ -21,6 +21,7 @@ public sealed class InputBridge : IDisposable
     [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hHook, int nCode, IntPtr wP, IntPtr lP);
     [DllImport("user32.dll")] static extern bool   SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern short  GetKeyState(int vk);
+    [DllImport("user32.dll")] static extern short  GetAsyncKeyState(int vk); // physical state, unaffected by hook consumption
     [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint dwFlags);
     [DllImport("user32.dll")] static extern bool   GetMonitorInfo(IntPtr hMon, ref MONITORINFO mi);
     [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string? n);
@@ -152,17 +153,21 @@ public sealed class InputBridge : IDisposable
 
         var k = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
 
-        // Alt+Tab or Escape → exit play mode, let key through
-        bool altDown = (k.flags & LLKHF_ALTDOWN) != 0;
-        bool ctrlDown = (GetKeyState(0x11) & 0x8000) != 0;
+        // Alt+Tab or Escape → exit play mode
+        bool altDown  = (k.flags & LLKHF_ALTDOWN) != 0
+                     || (GetAsyncKeyState(0x12) & 0x8000) != 0;
+        // GetAsyncKeyState for Ctrl: our hook consumed Ctrl keydown earlier, so
+        // GetKeyState(Ctrl) returns 0 even when Ctrl is physically held.
+        bool ctrlDown = (GetAsyncKeyState(0x11) & 0x8000) != 0;
+
         if (isDown && ((k.vkCode == VK_TAB && altDown) || k.vkCode == VK_ESCAPE))
         {
             OnExitRequested?.Invoke();
             return CallNextHookEx(_kbHook, nCode, wParam, lParam);
         }
 
-        // Ctrl+Alt+P → also exit play mode (hotkey blocked by this hook otherwise)
-        if (isDown && k.vkCode == 0x50 /*P*/ && altDown && ctrlDown)
+        // Ctrl+Alt+P → exit play mode
+        if (isDown && k.vkCode == 0x50 && altDown && ctrlDown)
         {
             OnExitRequested?.Invoke();
             return new IntPtr(1);
