@@ -1,0 +1,84 @@
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+
+namespace WorldDesk.Host;
+
+/// <summary>
+/// A borderless WinForms Form that sits behind the desktop icons and hosts
+/// WebView2.  Using a real Form means:
+/// - The HWND belongs to the WinForms message loop thread.
+/// - WebView2 async continuations stay on that thread automatically.
+/// - SetParent into WorkerW works (plain GDI window, not DComp like WinUI 3).
+/// </summary>
+public sealed class WallpaperWindow : Form
+{
+    private readonly string _url;
+    private CoreWebView2Controller? _controller;
+
+    public WallpaperWindow(string url)
+    {
+        _url = url;
+
+        // Borderless, full-screen, hidden from taskbar/Alt+Tab
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar   = false;
+        BackColor       = System.Drawing.Color.Black;
+
+        int w = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSCREEN);
+        int h = NativeMethods.GetSystemMetrics(NativeMethods.SM_CYSCREEN);
+        Bounds = new System.Drawing.Rectangle(0, 0, w, h);
+    }
+
+    protected override async void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+
+        // Attach AFTER the handle exists (OnLoad guarantees Handle is valid)
+        WallpaperHost.Attach(Handle);
+
+        try
+        {
+            string udFolder = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "WorldDesk", "WebView2");
+            Directory.CreateDirectory(udFolder);
+
+            var env = await CoreWebView2Environment.CreateAsync(
+                browserExecutableFolder: null,
+                userDataFolder: udFolder);
+
+            // Pass the Form's HWND — it's on this thread, same as the caller
+            _controller = await env.CreateCoreWebView2ControllerAsync(Handle);
+            _controller.Bounds     = new System.Drawing.Rectangle(0, 0, Width, Height);
+            _controller.IsVisible  = true;
+
+            var wv = _controller.CoreWebView2;
+            wv.Settings.IsStatusBarEnabled            = false;
+            wv.Settings.AreDefaultContextMenusEnabled = false;
+            wv.Settings.AreDevToolsEnabled            = true; // Week 1: keep on
+
+            wv.Navigate(_url);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"WebView2 init failed:\n{ex.Message}",
+                "WorldDesk",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        if (_controller != null)
+            _controller.Bounds = new System.Drawing.Rectangle(0, 0, Width, Height);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _controller?.Close();
+        base.Dispose(disposing);
+    }
+}
