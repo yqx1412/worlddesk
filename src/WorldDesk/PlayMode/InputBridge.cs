@@ -27,6 +27,7 @@ public sealed class InputBridge : IDisposable
     [DllImport("user32.dll")] static extern short GetKeyState(int vk);
     [DllImport("user32.dll")] static extern bool ClipCursor(ref RECT lpRect);
     [DllImport("user32.dll")] static extern bool ClipCursor(IntPtr lpRect); // null = release
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hWnd);
 
     [StructLayout(LayoutKind.Sequential)]
     struct RECT { public int Left, Top, Right, Bottom; }
@@ -91,12 +92,14 @@ public sealed class InputBridge : IDisposable
         UpdateCenter();
         Register(true);
 
-        // Move cursor to center once, then clip it to a 1×1 rect so it
-        // cannot drift. Raw input still delivers deltas; no re-centering
-        // events are generated → no feedback loop / jitter.
-        SetCursorPos(_centerX, _centerY);
-        var clip = new RECT { Left = _centerX, Top = _centerY,
-                              Right = _centerX + 1, Bottom = _centerY + 1 };
+        // Move cursor to physical center, then clip to 1×1 there.
+        // Use physical pixels: SetCursorPos / ClipCursor take physical px on DPI-aware apps.
+        uint dpi   = GetDpiForWindow(_hwnd);
+        float scale = dpi / 96f;
+        int physX  = (int)(_centerX * scale);
+        int physY  = (int)(_centerY * scale);
+        SetCursorPos(physX, physY);
+        var clip = new RECT { Left = physX, Top = physY, Right = physX + 1, Bottom = physY + 1 };
         ClipCursor(ref clip);
     }
 
