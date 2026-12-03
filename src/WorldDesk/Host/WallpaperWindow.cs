@@ -24,9 +24,11 @@ public sealed class WallpaperWindow : Form
         ShowInTaskbar   = false;
         BackColor       = System.Drawing.Color.Black;
 
-        int w = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSCREEN);
-        int h = NativeMethods.GetSystemMetrics(NativeMethods.SM_CYSCREEN);
-        Bounds = new System.Drawing.Rectangle(0, 0, w, h);
+        // Screen.PrimaryScreen.Bounds returns logical pixels (DPI-independent),
+        // which is what WinForms Form.Bounds expects.
+        // (GetSystemMetrics returns physical pixels for a DPI-aware process, which
+        //  would make the Form larger than the screen at >100% DPI.)
+        Bounds = Screen.PrimaryScreen.Bounds;
     }
 
     protected override async void OnLoad(EventArgs e)
@@ -49,7 +51,7 @@ public sealed class WallpaperWindow : Form
 
             // Pass the Form's HWND — it's on this thread, same as the caller
             _controller = await env.CreateCoreWebView2ControllerAsync(Handle);
-            _controller.Bounds     = new System.Drawing.Rectangle(0, 0, Width, Height);
+            _controller.Bounds     = ClientRectangle;  // logical px — matches WebView2's DIP coordinate system
             _controller.IsVisible  = true;
 
             var wv = _controller.CoreWebView2;
@@ -73,7 +75,7 @@ public sealed class WallpaperWindow : Form
     {
         base.OnResize(e);
         if (_controller != null)
-            _controller.Bounds = new System.Drawing.Rectangle(0, 0, Width, Height);
+            _controller.Bounds = ClientRectangle;
     }
 
     protected override void Dispose(bool disposing)

@@ -62,10 +62,16 @@ public static class WallpaperHost
         // 6. Re-parent into the WorkerW layer.
         NativeMethods.SetParent(hwnd, workerW);
 
-        // 7. Cover the full primary monitor.
-        int w = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSCREEN);
-        int h = NativeMethods.GetSystemMetrics(NativeMethods.SM_CYSCREEN);
-        NativeMethods.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, w, h,
+        // 7. Size the window to cover the full primary monitor in PHYSICAL pixels.
+        //    Screen.PrimaryScreen.Bounds returns LOGICAL pixels; SetWindowPos on a
+        //    PerMonitorV2-aware window takes PHYSICAL pixels.  Multiply by the
+        //    monitor's DPI factor (GetDpiForWindow / 96) to get the right value.
+        uint dpi    = NativeMethods.GetDpiForWindow(hwnd);
+        float scale = dpi / 96f;
+        var logical = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+        int physW   = (int)Math.Ceiling(logical.Width  * scale);
+        int physH   = (int)Math.Ceiling(logical.Height * scale);
+        NativeMethods.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, physW, physH,
             NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
     }
 

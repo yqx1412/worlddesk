@@ -22,6 +22,10 @@ internal static class NativeMethods
     // SetWindowPos flags
     public const uint SWP_NOZORDER   = 0x0004;
     public const uint SWP_NOACTIVATE = 0x0010;
+    public const uint SWP_NOSIZE     = 0x0001;
+
+    [DllImport("user32.dll")]
+    public static extern uint GetDpiForWindow(IntPtr hWnd);
 
     // GetSystemMetrics
     public const int SM_CXSCREEN = 0;
@@ -73,8 +77,13 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern bool PostThreadMessage(uint threadId, uint msg, IntPtr wParam, IntPtr lParam);
 
-    [DllImport("kernel32.dll")]
-    public static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")]
+    public static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT { public int Left, Top, Right, Bottom; }
+    public static int RectWidth(RECT r)  => r.Right  - r.Left;
+    public static int RectHeight(RECT r) => r.Bottom - r.Top;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct MSG
