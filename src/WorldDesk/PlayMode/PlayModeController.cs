@@ -37,12 +37,13 @@ public sealed class PlayModeController : IDisposable
     // ── Fields ────────────────────────────────────────────────────────────────
 
     readonly IntPtr        _hwnd;
-    readonly Action<bool>  _onPlayModeChanged; // true = entered, false = exited
+    readonly Action<bool>  _onPlayModeChanged;
     bool                   _inPlayMode;
-    IntPtr                 _iconHandle;         // SysListView32 (desktop icons)
+    IntPtr                 _iconHandle;
     IntPtr                 _focusHook;
     WinEventDelegate?      _hookDelegate;
     System.Threading.Timer? _hintTimer;
+    DateTime               _enteredAt;   // grace-period start
 
     // ── Public API ────────────────────────────────────────────────────────────
 
@@ -99,6 +100,7 @@ public sealed class PlayModeController : IDisposable
     void EnterPlayMode()
     {
         _inPlayMode = true;
+        _enteredAt  = DateTime.UtcNow;   // start grace period
 
         // Hide desktop icons
         if (_iconHandle != IntPtr.Zero) ShowWindow(_iconHandle, SW_HIDE);
@@ -141,9 +143,14 @@ public sealed class PlayModeController : IDisposable
     void OnForegroundChanged(IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
         int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
     {
-        // If a different window comes to the foreground while in play mode, exit
-        if (_inPlayMode && hwnd != IntPtr.Zero && hwnd != _hwnd)
-            ExitPlayMode();
+        if (!_inPlayMode || hwnd == IntPtr.Zero || hwnd == _hwnd) return;
+
+        // Grace period: WebView2 and other internal windows shift foreground
+        // in the first few hundred ms after play mode starts (esp. on first
+        // CDP mouse event). Ignore foreground changes for 600 ms.
+        if ((DateTime.UtcNow - _enteredAt).TotalMilliseconds < 600) return;
+
+        ExitPlayMode();
     }
 
     static IntPtr FindDesktopIcons()

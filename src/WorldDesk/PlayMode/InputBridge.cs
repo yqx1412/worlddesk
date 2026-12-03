@@ -26,8 +26,18 @@ public sealed class InputBridge : IDisposable
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern short GetKeyState(int vk);
     [DllImport("user32.dll")] static extern bool ClipCursor(ref RECT lpRect);
-    [DllImport("user32.dll")] static extern bool ClipCursor(IntPtr lpRect); // null = release
+    [DllImport("user32.dll")] static extern bool ClipCursor(IntPtr lpRect);
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint dwFlags);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MONITORINFO
+    {
+        public uint cbSize;
+        public RECT rcMonitor, rcWork;
+        public uint dwFlags;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     struct RECT { public int Left, Top, Right, Bottom; }
@@ -92,12 +102,14 @@ public sealed class InputBridge : IDisposable
         UpdateCenter();
         Register(true);
 
-        // Move cursor to physical center, then clip to 1×1 there.
-        // Use physical pixels: SetCursorPos / ClipCursor take physical px on DPI-aware apps.
-        uint dpi   = GetDpiForWindow(_hwnd);
-        float scale = dpi / 96f;
-        int physX  = (int)(_centerX * scale);
-        int physY  = (int)(_centerY * scale);
+        // Get exact physical center from GetMonitorInfo (no DPI arithmetic).
+        // rcMonitor gives physical pixel coords regardless of DPI awareness.
+        var mi = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
+        IntPtr hmon = MonitorFromWindow(_hwnd, 2 /*MONITOR_DEFAULTTONEAREST*/);
+        GetMonitorInfo(hmon, ref mi);
+        int physX = (mi.rcMonitor.Left + mi.rcMonitor.Right)  / 2;
+        int physY = (mi.rcMonitor.Top  + mi.rcMonitor.Bottom) / 2;
+
         SetCursorPos(physX, physY);
         var clip = new RECT { Left = physX, Top = physY, Right = physX + 1, Bottom = physY + 1 };
         ClipCursor(ref clip);
