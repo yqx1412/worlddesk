@@ -15,11 +15,13 @@ static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
-        string testPath = Path.Combine(
-            AppContext.BaseDirectory, "Assets", "TestWorld", "index.html");
-        string url = File.Exists(testPath)
-            ? new Uri(testPath).AbsoluteUri
-            : "https://threejs.org/examples/webgl_animation_keyframes.html";
+        string agPath   = Path.Combine(AppContext.BaseDirectory, "Assets", "abyssal-garden", "index.html");
+        string lively   = @"C:\Users\yeodr\lively-test\abyssal\abyssal-steer.html";
+        string testPath = Path.Combine(AppContext.BaseDirectory, "Assets", "TestWorld", "index.html");
+        string url = File.Exists(lively)   ? new Uri(lively).AbsoluteUri
+                   : File.Exists(agPath)   ? new Uri(agPath).AbsoluteUri
+                   : File.Exists(testPath) ? new Uri(testPath).AbsoluteUri
+                   : "https://threejs.org/examples/webgl_animation_keyframes.html";
 
         Application.Run(new WorldDeskContext(url));
     }

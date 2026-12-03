@@ -92,7 +92,7 @@ public sealed class InputBridge : IDisposable
         0x31, 0x32, 0x33, 0x34, 0x35, // 1-5
         0x70, 0x71, 0x72, 0x73,       // F1-F4
         0x46, 0x52, 0x47,             // F R G
-        0x1B,                          // Esc  (pause menu / cancel in world)
+
     };
 
     // ── Fields ────────────────────────────────────────────────────────────────
@@ -107,6 +107,7 @@ public sealed class InputBridge : IDisposable
     // volatile: written from either thread, read from either thread
     volatile bool _active;
     volatile bool _passThrough;     // true → callbacks pass everything through immediately
+    volatile bool _consumeEscUp;    // true -- eat the Esc keyup after consuming the keydown
 
     // Hook-thread-only state (no synchronisation needed)
     uint    _hookThreadId;
@@ -120,6 +121,7 @@ public sealed class InputBridge : IDisposable
     const float MouseScale = 0.005f;
 
     public Action? OnExitRequested;
+    public Action? OnRestoreFocus;    // called from hook thread while still handling key event
 
     // ── Construction ─────────────────────────────────────────────────────────
 
@@ -140,6 +142,7 @@ public sealed class InputBridge : IDisposable
         if (_active) return;
         _active      = true;
         _passThrough = false;
+        _consumeEscUp = false;
         _ctrlHeld    = false;
         UpdatePhysCenter();
 
@@ -152,6 +155,7 @@ public sealed class InputBridge : IDisposable
         if (!_active) return;
         _active      = false;
         _passThrough = true;
+        _consumeEscUp = false;
         // Ask the hook thread's message loop to exit — it will unhook in its finally block.
         if (_hookThreadId != 0)
             PostThreadMessage(_hookThreadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
@@ -185,8 +189,7 @@ public sealed class InputBridge : IDisposable
             DispatchMessage(ref msg);
         }
 
-        // Unhook after the loop exits — safe to call UnhookWindowsHookEx here because
-        // we are now OUTSIDE any hook callback (the message loop exited cleanly).
+        // Unhook after the loop exits
         var mh = _mouseHook; _mouseHook = IntPtr.Zero;
         var kh = _kbHook;    _kbHook    = IntPtr.Zero;
         if (mh != IntPtr.Zero) UnhookWindowsHookEx(mh);
@@ -269,17 +272,27 @@ public sealed class InputBridge : IDisposable
         bool altDown = (k.flags & LLKHF_ALTDOWN) != 0;
 
         // Immediate pass-through once we are winding down.
+
+        // Consume Esc keyup if we ate the keydown (must be before passthrough check).
+        if (isUp && k.vkCode == VK_ESCAPE && _consumeEscUp)
+        {
+            _consumeEscUp = false;
+            return new IntPtr(1);
+        }
         if (_passThrough)
             return CallNextHookEx(_kbHook, nCode, wParam, lParam);
 
         // ── Exit conditions ───────────────────────────────────────────────────
 
-        // NOTE: Esc is intentionally NOT an exit trigger.
-        // Esc keyup passes through to the foreground app, which in Kiro blurs the
-        // chat composer → W fires a shortcut instead of typing.  More importantly,
-        // most 3D worlds use Esc for their own menus/pause — it should reach them.
-        // Ctrl+Alt+P is the only exit.
+        // Esc exits play mode -- both keydown and keyup are consumed so they never
+        // reach the foreground app (prevents Kiro blurring the chat composer).
 
+        if (isDown && k.vkCode == VK_ESCAPE)
+        {
+            _consumeEscUp = true;
+            TriggerExit();
+            return new IntPtr(1);
+        }
         if (isDown && k.vkCode == VK_TAB && altDown)
         {
             TriggerExit();
@@ -349,13 +362,16 @@ public sealed class InputBridge : IDisposable
     {
         _passThrough = true;    // immediate — future callback invocations pass through
 
-        // Post exit processing to UI thread.  This runs AFTER the hook callback
-        // returns.  The UI thread is never blocked here (hooks live on a separate
-        // thread), so the Post lands immediately.
+        // Restore OS focus NOW, while still inside the hook callback.
+        // Windows only allows SetForegroundWindow from the thread that handled
+        // the last input event.  That is true here (hook thread, mid-callback)
+        // but is no longer true once we post to the UI thread.
+        OnRestoreFocus?.Invoke();
+
+        // Post exit processing to UI thread.
         _uiContext?.Post(_ => OnExitRequested?.Invoke(), null);
 
-        // Stop the hook thread's message loop.  DisableImmediate (unhook) runs
-        // after GetMessage returns 0 for WM_QUIT.
+        // Stop the hook thread's message loop.
         if (_hookThreadId != 0)
             PostThreadMessage(_hookThreadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
     }
