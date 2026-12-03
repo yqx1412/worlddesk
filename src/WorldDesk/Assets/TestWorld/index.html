@@ -52,8 +52,9 @@
   <div class="face top">WORLD DESK</div>
   <div class="face bottom">WORLD DESK</div>
 </div>
-<p class="label">Week 1 test world — WebView2 is live</p>
+<p class="label">Watch mode: cube spins. Play mode (Ctrl+Alt+P): mouse steers the cube.</p>
 <script>
+  // Star field
   const c = document.getElementById('stars');
   const ctx = c.getContext('2d');
   const stars = Array.from({length: 200}, () => ({
@@ -75,6 +76,20 @@
     requestAnimationFrame(draw);
   }
   draw();
+
+  // Mouse-look: override CSS animation when mouse moves in play mode
+  let yaw = 0, pitch = 0, hasMouseInput = false;
+  const scene = document.querySelector('.scene');
+  document.addEventListener('mousemove', function(e) {
+    const mx = e.movementX || 0;
+    const my = e.movementY || 0;
+    if (!mx && !my) return;
+    hasMouseInput = true;
+    yaw   += mx * 0.4;
+    pitch  = Math.max(-75, Math.min(75, pitch + my * 0.3));
+    scene.style.animation = 'none';
+    scene.style.transform = 'rotateY(' + yaw + 'deg) rotateX(' + (20 + pitch) + 'deg)';
+  });
 </script>
 </body>
 </html>
