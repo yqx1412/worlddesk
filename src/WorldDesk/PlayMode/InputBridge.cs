@@ -25,6 +25,11 @@ public sealed class InputBridge : IDisposable
     [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT pt);
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern short GetKeyState(int vk);
+    [DllImport("user32.dll")] static extern bool ClipCursor(ref RECT lpRect);
+    [DllImport("user32.dll")] static extern bool ClipCursor(IntPtr lpRect); // null = release
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct RECT { public int Left, Top, Right, Bottom; }
 
     [StructLayout(LayoutKind.Sequential)]
     struct RAWINPUTDEVICE { public ushort usUsagePage, usUsage; public uint dwFlags; public IntPtr hwndTarget; }
@@ -85,12 +90,21 @@ public sealed class InputBridge : IDisposable
         _active = true;
         UpdateCenter();
         Register(true);
+
+        // Move cursor to center once, then clip it to a 1×1 rect so it
+        // cannot drift. Raw input still delivers deltas; no re-centering
+        // events are generated → no feedback loop / jitter.
+        SetCursorPos(_centerX, _centerY);
+        var clip = new RECT { Left = _centerX, Top = _centerY,
+                              Right = _centerX + 1, Bottom = _centerY + 1 };
+        ClipCursor(ref clip);
     }
 
     public void Disable()
     {
         if (!_active) return;
         _active = false;
+        ClipCursor(IntPtr.Zero); // release clip before un-registering
         Register(false);
     }
 
@@ -194,8 +208,8 @@ public sealed class InputBridge : IDisposable
         });
         _ = _webView!.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", json);
 
-        // Re-center cursor to allow infinite mouse movement
-        SetCursorPos(_centerX, _centerY);
+        // No SetCursorPos here — ClipCursor already confines the cursor to
+        // a 1×1 rect so it cannot drift and generate feedback-loop events.
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
