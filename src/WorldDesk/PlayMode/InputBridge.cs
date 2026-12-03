@@ -52,7 +52,25 @@ public sealed class InputBridge : IDisposable
     const int VK_TAB         = 0x09;
     const int VK_ESCAPE      = 0x1B;
 
-    // ── Fields ────────────────────────────────────────────────────────────────
+    // Keys that are consumed in play mode and sent to the world.
+    // Everything NOT in this set passes through to other apps unchanged.
+    // Covers common 3D-world controls; expand for specific worlds via world.json later.
+    static readonly HashSet<uint> GameKeys = new()
+    {
+        // Movement (WASD + ESDF left-hand + arrows)
+        0x57, 0x41, 0x53, 0x44,       // W A S D
+        0x45, 0x51,                    // E Q  (up / down)
+        0x25, 0x26, 0x27, 0x28,       // ← ↑ → ↓
+        // Action keys
+        0x20,                          // Space (jump)
+        0xA0, 0xA1, 0x10,             // LShift, RShift, Shift  (sprint)
+        0xA2, 0xA3, 0x11,             // LCtrl,  RCtrl,  Ctrl   (crouch/down)
+        // Function and number rows (some worlds use them)
+        0x31, 0x32, 0x33, 0x34, 0x35, // 1-5  (hotbar / viewpoints)
+        0x70, 0x71, 0x72, 0x73,       // F1-F4
+        // Interaction
+        0x46, 0x52, 0x47,             // F R G  (use / reload / grab)
+    };
 
     readonly IntPtr  _hwnd;
     CoreWebView2?    _webView;
@@ -172,6 +190,11 @@ public sealed class InputBridge : IDisposable
             OnExitRequested?.Invoke();
             return new IntPtr(1);
         }
+
+        // Only consume and forward keys that are in the game-key whitelist.
+        // All other keys pass through to whatever app is in the foreground.
+        if (!GameKeys.Contains(k.vkCode))
+            return CallNextHookEx(_kbHook, nCode, wParam, lParam);
 
         // Dispatch to world via CDP
         if (_webView != null)
