@@ -75,10 +75,13 @@ public sealed class InputBridge : IDisposable
     readonly IntPtr  _hwnd;
     CoreWebView2?    _webView;
     bool             _active;
+    bool             _passThrough;      // set on exit-request; makes hooks transparent immediately
     int              _physCenterX, _physCenterY;
     bool             _skipNextMouseMove;
     IntPtr           _mouseHook, _kbHook;
-    HookProc?        _mouseCb, _kbCb;   // keep delegates alive (GC guard)
+    HookProc?        _mouseCb, _kbCb;
+    int              _virtualX, _virtualY;
+    const float      MouseScale = 0.005f;
 
     public Action? OnExitRequested;     // set by WallpaperWindow to exit play mode
 
@@ -91,7 +94,8 @@ public sealed class InputBridge : IDisposable
     public void Enable()
     {
         if (_active) return;
-        _active = true;
+        _active      = true;
+        _passThrough = false;
         _skipNextMouseMove = false;
         UpdatePhysCenter();
 
@@ -107,15 +111,28 @@ public sealed class InputBridge : IDisposable
 
         // Move cursor to physical centre once so first delta is from there
         SetCursorPos(_physCenterX, _physCenterY);
-        _skipNextMouseMove = true; // skip the SetCursorPos WM_MOUSEMOVE event
+        _skipNextMouseMove = true;
+        _virtualX = _physCenterX;   // start virtual cursor at screen centre
+        _virtualY = _physCenterY;
     }
 
     public void Disable()
     {
         if (!_active) return;
-        _active = false;
-        if (_mouseHook != IntPtr.Zero) { UnhookWindowsHookEx(_mouseHook); _mouseHook = IntPtr.Zero; }
-        if (_kbHook    != IntPtr.Zero) { UnhookWindowsHookEx(_kbHook);    _kbHook    = IntPtr.Zero; }
+        DisableImmediate();
+    }
+
+    // Called from within the WH_KEYBOARD_LL callback — safe for LL hooks because
+    // they don't hold the hook-chain lock the way local hooks (WH_CALLWNDPROC) do.
+    // Zeroing handles BEFORE UnhookWindowsHookEx avoids any chance of re-use.
+    void DisableImmediate()
+    {
+        _active      = false;
+        _passThrough = true; // belt-and-suspenders
+        var mh = _mouseHook; _mouseHook = IntPtr.Zero;
+        var kh = _kbHook;    _kbHook    = IntPtr.Zero;
+        if (mh != IntPtr.Zero) UnhookWindowsHookEx(mh);
+        if (kh != IntPtr.Zero) UnhookWindowsHookEx(kh);
     }
 
     public void Dispose() => Disable();
@@ -124,7 +141,7 @@ public sealed class InputBridge : IDisposable
 
     IntPtr MouseHook(int nCode, IntPtr wParam, IntPtr lParam)
     {
-        if (nCode == HC_ACTION && (int)wParam == WM_MOUSEMOVE && _webView != null)
+        if (nCode == HC_ACTION && !_passThrough && (int)wParam == WM_MOUSEMOVE && _webView != null)
         {
             if (_skipNextMouseMove)
             {
@@ -148,11 +165,13 @@ public sealed class InputBridge : IDisposable
 
     void DispatchMouse(int dx, int dy)
     {
-        // CDP Input.dispatchMouseEvent does NOT set movementX/movementY on the
-        // resulting JS event — those fields are only computed by the browser from
-        // pointer lock / consecutive positions. Inject via ExecuteScriptAsync so
-        // the MouseEvent constructor can carry the exact delta values.
-        var js = $"document.dispatchEvent(new MouseEvent('mousemove',{{movementX:{dx},movementY:{dy},bubbles:true,cancelable:true}}))";
+        // Scale down hardware delta — the world multiplies by 2 internally,
+        // and hardware deltas can be large (e.g. 10–30 px per poll).
+        float fx = dx * MouseScale;
+        float fy = dy * MouseScale;
+        _virtualX += (int)fx;
+        _virtualY += (int)fy;
+        var js = $"(function(){{var t=document.querySelector('canvas')||document;t.dispatchEvent(new MouseEvent('mousemove',{{clientX:{_virtualX},clientY:{_virtualY},movementX:{fx:F2},movementY:{fy:F2},bubbles:true,cancelable:true}}))}})();";
         _ = _webView!.ExecuteScriptAsync(js);
     }
 
@@ -171,25 +190,31 @@ public sealed class InputBridge : IDisposable
 
         var k = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
 
-        // Alt+Tab or Escape → exit play mode
         bool altDown  = (k.flags & LLKHF_ALTDOWN) != 0
                      || (GetAsyncKeyState(0x12) & 0x8000) != 0;
-        // GetAsyncKeyState for Ctrl: our hook consumed Ctrl keydown earlier, so
-        // GetKeyState(Ctrl) returns 0 even when Ctrl is physically held.
         bool ctrlDown = (GetAsyncKeyState(0x11) & 0x8000) != 0;
 
         if (isDown && ((k.vkCode == VK_TAB && altDown) || k.vkCode == VK_ESCAPE))
         {
-            OnExitRequested?.Invoke();
-            return CallNextHookEx(_kbHook, nCode, wParam, lParam);
+            // Unhook immediately — WH_KEYBOARD_LL callbacks may call UnhookWindowsHookEx
+            // safely; this guarantees keyboard is live before this function even returns,
+            // without relying on BeginInvoke (which is unreliable on WorkerW-parented forms).
+            DisableImmediate();
+            OnExitRequested?.Invoke(); // sync call — hooks already gone, no re-entrancy risk
+            return new IntPtr(1);      // consume Esc so it never opens Start menu
         }
 
         // Ctrl+Alt+P → exit play mode
         if (isDown && k.vkCode == 0x50 && altDown && ctrlDown)
         {
+            DisableImmediate();
             OnExitRequested?.Invoke();
             return new IntPtr(1);
         }
+
+        // Pass through everything if we're winding down
+        if (_passThrough)
+            return CallNextHookEx(_kbHook, nCode, wParam, lParam);
 
         // Only consume and forward keys that are in the game-key whitelist.
         // All other keys pass through to whatever app is in the foreground.

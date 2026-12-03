@@ -19,6 +19,9 @@ public sealed class PlayModeController : IDisposable
     [DllImport("user32.dll")] static extern IntPtr FindWindowEx(IntPtr hWndParent, IntPtr hWndChildAfter, string? cls, string? title);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
     [DllImport("user32.dll")] static extern int ShowCursor(bool bShow);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(uint dwProcessId);
 
     const uint MOD_ALT     = 0x0001;
     const uint MOD_CONTROL = 0x0002;
@@ -32,7 +35,10 @@ public sealed class PlayModeController : IDisposable
     readonly Action<bool> _onPlayModeChanged;
     bool                  _inPlayMode;
     IntPtr                _iconHandle;
+    IntPtr                _prevForeground;   // window that had focus when play mode was entered
     System.Threading.Timer? _hintTimer;
+
+    const uint ASFW_ANY = 0xFFFFFFFF;
 
     public bool IsInPlayMode => _inPlayMode;
 
@@ -66,6 +72,7 @@ public sealed class PlayModeController : IDisposable
 
     void EnterPlayMode()
     {
+        _prevForeground = GetForegroundWindow(); // save before hiding everything
         _inPlayMode = true;
         if (_iconHandle != IntPtr.Zero) ShowWindow(_iconHandle, SW_HIDE);
         while (ShowCursor(false) >= 0) { }
@@ -81,6 +88,14 @@ public sealed class PlayModeController : IDisposable
         _hintTimer?.Dispose();
         _hintTimer = null;
         _onPlayModeChanged(false);
+        // Restore keyboard focus to whatever app was in front before play mode.
+        // AllowSetForegroundWindow is needed because our window has no foreground rights.
+        if (_prevForeground != IntPtr.Zero)
+        {
+            AllowSetForegroundWindow(ASFW_ANY);
+            SetForegroundWindow(_prevForeground);
+            _prevForeground = IntPtr.Zero;
+        }
     }
 
     static IntPtr FindDesktopIcons()
