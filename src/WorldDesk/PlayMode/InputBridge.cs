@@ -92,6 +92,7 @@ public sealed class InputBridge : IDisposable
         0x31, 0x32, 0x33, 0x34, 0x35, // 1-5
         0x70, 0x71, 0x72, 0x73,       // F1-F4
         0x46, 0x52, 0x47,             // F R G
+        0x1B,                          // Esc  (pause menu / cancel in world)
     };
 
     // ── Fields ────────────────────────────────────────────────────────────────
