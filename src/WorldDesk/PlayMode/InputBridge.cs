@@ -154,10 +154,18 @@ public sealed class InputBridge : IDisposable
 
         // Alt+Tab or Escape → exit play mode, let key through
         bool altDown = (k.flags & LLKHF_ALTDOWN) != 0;
+        bool ctrlDown = (GetKeyState(0x11) & 0x8000) != 0;
         if (isDown && ((k.vkCode == VK_TAB && altDown) || k.vkCode == VK_ESCAPE))
         {
             OnExitRequested?.Invoke();
             return CallNextHookEx(_kbHook, nCode, wParam, lParam);
+        }
+
+        // Ctrl+Alt+P → also exit play mode (hotkey blocked by this hook otherwise)
+        if (isDown && k.vkCode == 0x50 /*P*/ && altDown && ctrlDown)
+        {
+            OnExitRequested?.Invoke();
+            return new IntPtr(1);
         }
 
         // Dispatch to world via CDP

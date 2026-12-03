@@ -85,8 +85,8 @@
     const my = e.movementY || 0;
     if (!mx && !my) return;
     hasMouseInput = true;
-    yaw   += mx * 0.15;
-    pitch  = Math.max(-75, Math.min(75, pitch + my * 0.1));
+    yaw   += mx * 0.05;
+    pitch  = Math.max(-75, Math.min(75, pitch + my * 0.03));
     scene.style.animation = 'none';
     scene.style.transform = 'rotateY(' + yaw + 'deg) rotateX(' + (20 + pitch) + 'deg)';
   });
