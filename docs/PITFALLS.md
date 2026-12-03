@@ -212,3 +212,21 @@ if (vkCode == 0x50 && ctrlDown && altDown) { OnExitRequested?.Invoke(); return 1
 
 | 10 | Ctrl+Alt+P modifier miss | GetKeyState returns 0 for hook-consumed modifier | GetAsyncKeyState reads physical hardware state |
 | 11 | Keyboard dead after Esc + cursor hidden | BeginInvoke on WorkerW-parented form doesn't fire; hooks + cursor never restored | Unhook immediately inside LL callback; call ExitPlayMode sync; restore foreground with SetForegroundWindow |
+
+---
+
+## 11. Esc keyboard-restore: three root causes (definitive fix)
+
+**Trap:** After Esc exits play mode the keyboard appears stuck — W fires app shortcuts instead of typing, or keys do nothing at all.
+
+**Root cause A — GetAsyncKeyState unreliable inside WH_KEYBOARD_LL callbacks.**
+MSDN: *"The callback is called before the asynchronous state of the key is updated. Consequently, the asynchronous state of the key cannot be determined by calling GetAsyncKeyState from within the callback."*
+Fix: track Ctrl state manually by watching keydown/keyup for VK codes 0xA2/0xA3/0x11 in the hook. LLKHF_ALTDOWN in the struct flags IS reliable.
+
+**Root cause B — WH_KEYBOARD_LL delivers via SendMessage, blocking the UI thread.**
+The hook fires by Windows sending a message to the installing thread. The UI thread is blocked inside SendMessage for the entire callback. Any BeginInvoke/SynchronizationContext.Post/PostMessage queued during this time sits in the queue unprocessed until the callback returns — making every deferred-exit attempt silently a no-op.
+Fix: **install hooks on a dedicated background thread** with its own GetMessage/DispatchMessage loop (Microsoft's recommended pattern per LowLevelKeyboardProc remarks). TriggerExit() posts to the captured UI-thread SynchronizationContext, which is free and processes it immediately.
+
+**Root cause C — SetForegroundWindow on exit reset element focus in the previously-active window.**
+Calling SetForegroundWindow(prevWindow) even when that window is already foreground sends WM_SETFOCUS/WM_ACTIVATE, resetting its internal element focus (Kiro chat composer loses focus ? W fires a shortcut instead of typing).
+Fix: **remove SetForegroundWindow from ExitPlayMode entirely.** The wallpaper window never steals OS focus during play mode, so focus is undisturbed and nothing needs to be restored.
