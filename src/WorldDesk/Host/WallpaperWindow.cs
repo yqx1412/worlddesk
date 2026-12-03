@@ -45,6 +45,7 @@ public sealed class WallpaperWindow : Form
         // Input bridge + play mode controller
         _input    = new InputBridge(Handle);
         _playMode = new PlayModeController(Handle, OnPlayModeChanged);
+        _input.OnExitRequested = () => _playMode?.ExitPlayMode();
 
         try
         {
@@ -93,17 +94,12 @@ public sealed class WallpaperWindow : Form
     protected override void WndProc(ref Message m)
     {
         const int WM_HOTKEY     = 0x0312;
-        const int WM_INPUT      = 0x00FF;
         const int WM_DPICHANGED = 0x02E0;
 
         if (m.Msg == WM_HOTKEY)
         {
             _playMode?.OnHotKey((int)m.WParam);
             return;
-        }
-        if (m.Msg == WM_INPUT)
-        {
-            _input?.OnRawInput(m.LParam);
         }
         if (m.Msg == WM_DPICHANGED)
         {

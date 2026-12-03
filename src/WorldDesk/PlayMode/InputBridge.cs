@@ -5,256 +5,198 @@ using Microsoft.Web.WebView2.Core;
 namespace WorldDesk.PlayMode;
 
 /// <summary>
-/// Reads raw keyboard and mouse input (via RegisterRawInputDevices) and
-/// dispatches clean DOM events into WebView2 via the Chrome DevTools Protocol.
-/// Only active while play mode is on.
+/// Captures mouse and keyboard input in play mode using low-level system hooks
+/// (WH_MOUSE_LL, WH_KEYBOARD_LL).  Hooks require no specific HWND and work
+/// regardless of window hierarchy — RIDEV_INPUTSINK on a WorkerW child window
+/// does not reliably deliver WM_INPUT when that window is not in the foreground.
+///
+/// Hooks run on the calling thread's message loop (WinForms Application.Run).
 /// </summary>
 public sealed class InputBridge : IDisposable
 {
     // ── P/Invokes ────────────────────────────────────────────────────────────
 
-    [DllImport("user32.dll")]
-    static extern bool RegisterRawInputDevices(
-        [MarshalAs(UnmanagedType.LPArray)] RAWINPUTDEVICE[] devices,
-        int numDevices, int cbSize);
-
-    [DllImport("user32.dll")]
-    static extern int GetRawInputData(IntPtr hRawInput, uint command,
-        IntPtr pData, ref int pcbSize, int cbSizeHeader);
-
-    [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT pt);
-    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
-    [DllImport("user32.dll")] static extern short GetKeyState(int vk);
-    [DllImport("user32.dll")] static extern bool ClipCursor(ref RECT lpRect);
-    [DllImport("user32.dll")] static extern bool ClipCursor(IntPtr lpRect);
-    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, HookProc fn, IntPtr mod, uint threadId);
+    [DllImport("user32.dll")] static extern bool   UnhookWindowsHookEx(IntPtr hHook);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hHook, int nCode, IntPtr wP, IntPtr lP);
+    [DllImport("user32.dll")] static extern bool   SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern short  GetKeyState(int vk);
     [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint dwFlags);
-    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+    [DllImport("user32.dll")] static extern bool   GetMonitorInfo(IntPtr hMon, ref MONITORINFO mi);
+    [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string? n);
+
+    delegate IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam);
 
     [StructLayout(LayoutKind.Sequential)]
-    struct MONITORINFO
-    {
-        public uint cbSize;
-        public RECT rcMonitor, rcWork;
-        public uint dwFlags;
-    }
+    struct MSLLHOOKSTRUCT { public int x, y; public uint mouseData, flags, time; public IntPtr extra; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct KBDLLHOOKSTRUCT { public uint vkCode, scanCode, flags, time; public IntPtr extra; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MONITORINFO { public uint cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
 
     [StructLayout(LayoutKind.Sequential)]
     struct RECT { public int Left, Top, Right, Bottom; }
 
-    [StructLayout(LayoutKind.Sequential)]
-    struct RAWINPUTDEVICE { public ushort usUsagePage, usUsage; public uint dwFlags; public IntPtr hwndTarget; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct RAWINPUTHEADER { public uint dwType, dwSize; public IntPtr hDevice; public IntPtr wParam; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct RAWKEYBOARD
-    {
-        public ushort MakeCode, Flags, Reserved;
-        public ushort VKey;
-        public uint   Message, ExtraInformation;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct RAWMOUSE
-    {
-        public ushort usFlags;
-        public uint   ulButtons;
-        public ushort usButtonFlags;
-        public ushort usButtonData;
-        public uint   ulRawButtons;
-        public int    lLastX, lLastY;
-        public uint   ulExtraInformation;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct POINT { public int x, y; }
-
-    const uint RIM_TYPEMOUSE    = 0;
-    const uint RIM_TYPEKEYBOARD = 1;
-    const uint RID_INPUT        = 0x10000003;
-    const uint RIDEV_INPUTSINK  = 0x00000100;
-    const uint RIDEV_REMOVE     = 0x00000001;
-    const uint RI_KEY_BREAK     = 0x01;   // key up
+    const int WH_KEYBOARD_LL = 13;
+    const int WH_MOUSE_LL    = 14;
+    const int HC_ACTION      = 0;
+    const int WM_KEYDOWN     = 0x0100;
+    const int WM_KEYUP       = 0x0101;
+    const int WM_SYSKEYDOWN  = 0x0104;
+    const int WM_SYSKEYUP    = 0x0105;
+    const int WM_MOUSEMOVE   = 0x0200;
+    const uint LLKHF_ALTDOWN = 0x20;
+    const int VK_TAB         = 0x09;
+    const int VK_ESCAPE      = 0x1B;
 
     // ── Fields ────────────────────────────────────────────────────────────────
 
-    readonly IntPtr _hwnd;
-    CoreWebView2?   _webView;
-    bool            _active;
-    int             _centerX, _centerY;
+    readonly IntPtr  _hwnd;
+    CoreWebView2?    _webView;
+    bool             _active;
+    int              _physCenterX, _physCenterY;
+    bool             _skipNextMouseMove;
+    IntPtr           _mouseHook, _kbHook;
+    HookProc?        _mouseCb, _kbCb;   // keep delegates alive (GC guard)
 
-    public InputBridge(IntPtr hwnd)
-    {
-        _hwnd = hwnd;
-        UpdateCenter();
-    }
+    public Action? OnExitRequested;     // set by WallpaperWindow to exit play mode
+
+    // ── Public API ────────────────────────────────────────────────────────────
+
+    public InputBridge(IntPtr hwnd) => _hwnd = hwnd;
 
     public void SetWebView(CoreWebView2 wv) => _webView = wv;
-
-    // ── Activation ────────────────────────────────────────────────────────────
 
     public void Enable()
     {
         if (_active) return;
         _active = true;
-        UpdateCenter();
-        Register(true);
+        _skipNextMouseMove = false;
+        UpdatePhysCenter();
 
-        // Get exact physical center from GetMonitorInfo (no DPI arithmetic).
-        // rcMonitor gives physical pixel coords regardless of DPI awareness.
-        var mi = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
-        IntPtr hmon = MonitorFromWindow(_hwnd, 2 /*MONITOR_DEFAULTTONEAREST*/);
-        GetMonitorInfo(hmon, ref mi);
-        int physX = (mi.rcMonitor.Left + mi.rcMonitor.Right)  / 2;
-        int physY = (mi.rcMonitor.Top  + mi.rcMonitor.Bottom) / 2;
+        IntPtr mod = GetModuleHandle(null);
 
-        SetCursorPos(physX, physY);
-        var clip = new RECT { Left = physX, Top = physY, Right = physX + 1, Bottom = physY + 1 };
-        ClipCursor(ref clip);
+        // Mouse hook: captures movement, computes delta, dispatches CDP event
+        _mouseCb   = MouseHook;
+        _mouseHook = SetWindowsHookEx(WH_MOUSE_LL, _mouseCb, mod, 0);
+
+        // Keyboard hook: dispatches keys to world AND blocks them from other apps
+        _kbCb   = KeyboardHook;
+        _kbHook = SetWindowsHookEx(WH_KEYBOARD_LL, _kbCb, mod, 0);
+
+        // Move cursor to physical centre once so first delta is from there
+        SetCursorPos(_physCenterX, _physCenterY);
+        _skipNextMouseMove = true; // skip the SetCursorPos WM_MOUSEMOVE event
     }
 
     public void Disable()
     {
         if (!_active) return;
         _active = false;
-        ClipCursor(IntPtr.Zero); // release clip before un-registering
-        Register(false);
+        if (_mouseHook != IntPtr.Zero) { UnhookWindowsHookEx(_mouseHook); _mouseHook = IntPtr.Zero; }
+        if (_kbHook    != IntPtr.Zero) { UnhookWindowsHookEx(_kbHook);    _kbHook    = IntPtr.Zero; }
     }
 
     public void Dispose() => Disable();
 
-    // ── WM_INPUT handling (call from WndProc) ────────────────────────────────
+    // ── Mouse hook ────────────────────────────────────────────────────────────
 
-    public void OnRawInput(IntPtr lParam)
+    IntPtr MouseHook(int nCode, IntPtr wParam, IntPtr lParam)
     {
-        if (!_active || _webView == null) return;
-
-        int size = 0;
-        GetRawInputData(lParam, RID_INPUT, IntPtr.Zero, ref size,
-            Marshal.SizeOf<RAWINPUTHEADER>());
-        if (size <= 0) return;
-
-        IntPtr buf = Marshal.AllocHGlobal(size);
-        try
+        if (nCode == HC_ACTION && (int)wParam == WM_MOUSEMOVE && _webView != null)
         {
-            GetRawInputData(lParam, RID_INPUT, buf, ref size,
-                Marshal.SizeOf<RAWINPUTHEADER>());
-
-            var header = Marshal.PtrToStructure<RAWINPUTHEADER>(buf);
-
-            if (header.dwType == RIM_TYPEKEYBOARD)
-                HandleKeyboard(buf);
-            else if (header.dwType == RIM_TYPEMOUSE)
-                HandleMouse(buf);
-        }
-        finally { Marshal.FreeHGlobal(buf); }
-    }
-
-    // ── Keyboard ──────────────────────────────────────────────────────────────
-
-    void HandleKeyboard(IntPtr buf)
-    {
-        int headerSize = Marshal.SizeOf<RAWINPUTHEADER>();
-        var kb = Marshal.PtrToStructure<RAWKEYBOARD>(buf + headerSize);
-
-        bool isUp      = (kb.Flags & RI_KEY_BREAK) != 0;
-        bool isRepeat  = !isUp && (kb.Message == 0x0101 /*WM_KEYDOWN repeat*/);
-        bool shift     = (GetKeyState(0x10) & 0x8000) != 0;
-
-        var (key, code, keyCode) = VkCodes.Get(kb.VKey, kb.MakeCode, shift);
-        if (key == "Unidentified") return;
-
-        string type = isUp ? "keyUp" : "keyDown";
-
-        // Dispatch via CDP Input.dispatchKeyEvent
-        var json = JsonSerializer.Serialize(new
-        {
-            type,
-            key,
-            code,
-            keyCode,
-            nativeVirtualKeyCode  = (int)kb.VKey,
-            windowsVirtualKeyCode = (int)kb.VKey,
-            autoRepeat = isRepeat,
-        });
-
-        _ = _webView!.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", json);
-
-        // For printable characters, also send a 'char' event on keyDown
-        if (!isUp && key.Length == 1)
-        {
-            var charJson = JsonSerializer.Serialize(new
+            if (_skipNextMouseMove)
             {
-                type    = "char",
-                key,
-                code,
-                keyCode,
-                nativeVirtualKeyCode  = (int)kb.VKey,
-                windowsVirtualKeyCode = (int)kb.VKey,
-                autoRepeat = isRepeat,
-            });
-            _ = _webView!.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", charJson);
+                _skipNextMouseMove = false;
+            }
+            else
+            {
+                var s = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+                int dx = s.x - _physCenterX;
+                int dy = s.y - _physCenterY;
+                if (dx != 0 || dy != 0)
+                {
+                    DispatchMouse(dx, dy);
+                    _skipNextMouseMove = true;
+                    SetCursorPos(_physCenterX, _physCenterY);
+                }
+            }
         }
+        return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
     }
 
-    // ── Mouse ─────────────────────────────────────────────────────────────────
-
-    void HandleMouse(IntPtr buf)
+    void DispatchMouse(int dx, int dy)
     {
-        int headerSize = Marshal.SizeOf<RAWINPUTHEADER>();
-        var mouse = Marshal.PtrToStructure<RAWMOUSE>(buf + headerSize);
+        // CDP Input.dispatchMouseEvent does NOT set movementX/movementY on the
+        // resulting JS event — those fields are only computed by the browser from
+        // pointer lock / consecutive positions. Inject via ExecuteScriptAsync so
+        // the MouseEvent constructor can carry the exact delta values.
+        var js = $"document.dispatchEvent(new MouseEvent('mousemove',{{movementX:{dx},movementY:{dy},bubbles:true,cancelable:true}}))";
+        _ = _webView!.ExecuteScriptAsync(js);
+    }
 
-        int dx = mouse.lLastX;
-        int dy = mouse.lLastY;
-        if (dx == 0 && dy == 0) return;
+    // ── Keyboard hook ─────────────────────────────────────────────────────────
 
-        // Send mousemove with movementX/movementY via CDP
-        var json = JsonSerializer.Serialize(new
+    IntPtr KeyboardHook(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode != HC_ACTION)
+            return CallNextHookEx(_kbHook, nCode, wParam, lParam);
+
+        int msg = (int)wParam;
+        bool isDown = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
+        bool isUp   = msg == WM_KEYUP   || msg == WM_SYSKEYUP;
+        if (!isDown && !isUp)
+            return CallNextHookEx(_kbHook, nCode, wParam, lParam);
+
+        var k = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
+
+        // Alt+Tab or Escape → exit play mode, let key through
+        bool altDown = (k.flags & LLKHF_ALTDOWN) != 0;
+        if (isDown && ((k.vkCode == VK_TAB && altDown) || k.vkCode == VK_ESCAPE))
         {
-            type       = "mouseMoved",
-            x          = _centerX,
-            y          = _centerY,
-            movementX  = dx,
-            movementY  = dy,
-            button     = "none",
-            buttons    = 0,
-        });
-        _ = _webView!.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", json);
+            OnExitRequested?.Invoke();
+            return CallNextHookEx(_kbHook, nCode, wParam, lParam);
+        }
 
-        // No SetCursorPos here — ClipCursor already confines the cursor to
-        // a 1×1 rect so it cannot drift and generate feedback-loop events.
+        // Dispatch to world via CDP
+        if (_webView != null)
+        {
+            bool shift = (GetKeyState(0x10) & 0x8000) != 0;
+            var (key, code, keyCode) = VkCodes.Get((ushort)k.vkCode, (ushort)k.scanCode, shift);
+            if (key != "Unidentified")
+            {
+                string type = isUp ? "keyUp" : "keyDown";
+                var json = JsonSerializer.Serialize(new
+                {
+                    type, key, code, keyCode,
+                    nativeVirtualKeyCode  = (int)k.vkCode,
+                    windowsVirtualKeyCode = (int)k.vkCode,
+                    autoRepeat = false,
+                });
+                _ = _webView.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", json);
+                if (!isUp && key.Length == 1)
+                {
+                    var cj = JsonSerializer.Serialize(new { type = "char", key, code, keyCode,
+                        nativeVirtualKeyCode = (int)k.vkCode, windowsVirtualKeyCode = (int)k.vkCode,
+                        autoRepeat = false });
+                    _ = _webView.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", cj);
+                }
+            }
+        }
+
+        // Consume key — don't let it reach other apps
+        return new IntPtr(1);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    void Register(bool enable)
+    void UpdatePhysCenter()
     {
-        var devices = new[]
-        {
-            new RAWINPUTDEVICE
-            {
-                usUsagePage = 0x01, // HID_USAGE_PAGE_GENERIC
-                usUsage     = 0x06, // HID_USAGE_GENERIC_KEYBOARD
-                dwFlags     = enable ? RIDEV_INPUTSINK : RIDEV_REMOVE,
-                hwndTarget  = enable ? _hwnd : IntPtr.Zero,
-            },
-            new RAWINPUTDEVICE
-            {
-                usUsagePage = 0x01,
-                usUsage     = 0x02, // HID_USAGE_GENERIC_MOUSE
-                dwFlags     = enable ? RIDEV_INPUTSINK : RIDEV_REMOVE,
-                hwndTarget  = enable ? _hwnd : IntPtr.Zero,
-            },
-        };
-        RegisterRawInputDevices(devices, devices.Length, Marshal.SizeOf<RAWINPUTDEVICE>());
-    }
-
-    void UpdateCenter()
-    {
-        var bounds = Screen.PrimaryScreen?.Bounds ?? new System.Drawing.Rectangle(0, 0, 1920, 1080);
-        _centerX = bounds.Width  / 2;
-        _centerY = bounds.Height / 2;
+        var mi = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
+        GetMonitorInfo(MonitorFromWindow(_hwnd, 2), ref mi);
+        _physCenterX = (mi.rcMonitor.Left + mi.rcMonitor.Right)  / 2;
+        _physCenterY = (mi.rcMonitor.Top  + mi.rcMonitor.Bottom) / 2;
     }
 }
