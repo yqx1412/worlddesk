@@ -1,0 +1,232 @@
+using System.Runtime.InteropServices;
+
+namespace WorldDesk.Tray;
+
+/// <summary>
+/// Creates a system-tray icon with a right-click "Quit" menu.
+/// Runs its own Win32 message loop on a background STA thread so it
+/// never blocks the WinUI 3 dispatcher.
+/// </summary>
+public sealed class TrayManager : IDisposable
+{
+    // ── P/Invokes ────────────────────────────────────────────────────────────
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern bool Shell_NotifyIcon(uint dwMessage, ref NOTIFYICONDATA d);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern ushort RegisterClassEx(ref WNDCLASSEX wc);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr CreateWindowEx(uint exStyle, string cls, string? title,
+        uint style, int x, int y, int w, int h,
+        IntPtr parent, IntPtr menu, IntPtr hInst, IntPtr param);
+
+    [DllImport("user32.dll")]
+    static extern bool DestroyWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    static extern bool GetMessage(out MSG msg, IntPtr hWnd, uint min, uint max);
+
+    [DllImport("user32.dll")]
+    static extern bool TranslateMessage(ref MSG msg);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr DispatchMessage(ref MSG msg);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr DefWindowProc(IntPtr h, uint m, IntPtr w, IntPtr l);
+
+    [DllImport("user32.dll")]
+    static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr w, IntPtr l);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr CreatePopupMenu();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool AppendMenu(IntPtr hMenu, uint flags, IntPtr id, string? text);
+
+    [DllImport("user32.dll")]
+    static extern bool DestroyMenu(IntPtr hMenu);
+
+    [DllImport("user32.dll")]
+    static extern uint TrackPopupMenu(IntPtr hMenu, uint flags,
+        int x, int y, int r, IntPtr hWnd, IntPtr rect);
+
+    [DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    static extern bool GetCursorPos(out POINT pt);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr LoadIcon(IntPtr hInst, IntPtr name);
+
+    [DllImport("kernel32.dll")]
+    static extern IntPtr GetModuleHandle(string? name);
+
+    // ── Structs ───────────────────────────────────────────────────────────────
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct NOTIFYICONDATA
+    {
+        public uint   cbSize;
+        public IntPtr hWnd;
+        public uint   uID;
+        public uint   uFlags;
+        public uint   uCallbackMessage;
+        public IntPtr hIcon;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string szTip;
+        public uint   dwState, dwStateMask;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string szInfo;
+        public uint   uTimeoutOrVersion;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string szInfoTitle;
+        public uint   dwInfoFlags;
+        public Guid   guidItem;
+        public IntPtr hBalloonIcon;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct WNDCLASSEX
+    {
+        public uint    cbSize, style;
+        public WndProc lpfnWndProc;
+        public int     cbClsExtra, cbWndExtra;
+        public IntPtr  hInstance, hIcon, hCursor, hbrBackground;
+        public string? lpszMenuName;
+        public string  lpszClassName;
+        public IntPtr  hIconSm;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MSG
+    {
+        public IntPtr hwnd;
+        public uint   message;
+        public IntPtr wParam, lParam;
+        public uint   time;
+        public POINT  pt;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct POINT { public int x, y; }
+
+    delegate IntPtr WndProc(IntPtr hWnd, uint msg, IntPtr w, IntPtr l);
+
+    // ── Constants ─────────────────────────────────────────────────────────────
+
+    const uint NIM_ADD = 0, NIM_DELETE = 2;
+    const uint NIF_MSG = 0x01, NIF_ICON = 0x02, NIF_TIP = 0x04;
+    const uint WM_RBUTTONUP     = 0x0205;
+    const uint WM_TRAY          = 0x8001; // WM_USER + 1
+    const uint WM_QUIT          = 0x0012;
+    const uint MF_STRING        = 0x00;
+    const uint TPM_RIGHTBUTTON  = 0x0002;
+    const uint TPM_RETURNCMD    = 0x0100;
+    const int  IDM_QUIT         = 100;
+    static readonly IntPtr IDI_APPLICATION = new(32512);
+    static readonly IntPtr HWND_MESSAGE    = new(-3);
+
+    // ── Fields ────────────────────────────────────────────────────────────────
+
+    readonly Action _onQuit;
+    readonly Thread _thread;
+    IntPtr   _hwnd;
+    WndProc? _proc; // kept alive: GC must not collect the delegate
+
+    // ── Public API ────────────────────────────────────────────────────────────
+
+    public TrayManager(Action onQuit)
+    {
+        _onQuit = onQuit;
+        _thread = new Thread(Run) { IsBackground = true, Name = "TrayThread" };
+        _thread.SetApartmentState(ApartmentState.STA);
+        _thread.Start();
+    }
+
+    public void Dispose()
+    {
+        if (_hwnd != IntPtr.Zero)
+            PostMessage(_hwnd, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    // ── Private ───────────────────────────────────────────────────────────────
+
+    void Run()
+    {
+        IntPtr hInst = GetModuleHandle(null);
+        IntPtr hIcon = LoadIcon(IntPtr.Zero, IDI_APPLICATION);
+        const string cls = "WorldDeskTrayWnd";
+
+        _proc = WndProcImpl;
+        var wc = new WNDCLASSEX
+        {
+            cbSize        = (uint)Marshal.SizeOf<WNDCLASSEX>(),
+            lpfnWndProc   = _proc,
+            hInstance     = hInst,
+            lpszClassName = cls,
+        };
+        RegisterClassEx(ref wc);
+
+        _hwnd = CreateWindowEx(0, cls, null, 0, 0, 0, 0, 0,
+            HWND_MESSAGE, IntPtr.Zero, hInst, IntPtr.Zero);
+
+        var nid = new NOTIFYICONDATA
+        {
+            cbSize           = (uint)Marshal.SizeOf<NOTIFYICONDATA>(),
+            hWnd             = _hwnd,
+            uID              = 1,
+            uFlags           = NIF_MSG | NIF_ICON | NIF_TIP,
+            uCallbackMessage = WM_TRAY,
+            hIcon            = hIcon,
+            szTip            = "WorldDesk",
+            szInfo           = string.Empty,
+            szInfoTitle      = string.Empty,
+        };
+        Shell_NotifyIcon(NIM_ADD, ref nid);
+
+        while (GetMessage(out MSG msg, IntPtr.Zero, 0, 0))
+        {
+            TranslateMessage(ref msg);
+            DispatchMessage(ref msg);
+        }
+
+        Shell_NotifyIcon(NIM_DELETE, ref nid);
+        DestroyWindow(_hwnd);
+        _hwnd = IntPtr.Zero;
+    }
+
+    IntPtr WndProcImpl(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        if (msg == WM_TRAY)
+        {
+            uint inner = (uint)(lParam.ToInt64() & 0xFFFF);
+            if (inner == WM_RBUTTONUP)
+                ShowMenu(hWnd);
+            return IntPtr.Zero;
+        }
+        return DefWindowProc(hWnd, msg, wParam, lParam);
+    }
+
+    void ShowMenu(IntPtr hWnd)
+    {
+        IntPtr menu = CreatePopupMenu();
+        AppendMenu(menu, MF_STRING, new IntPtr(IDM_QUIT), "Quit");
+
+        GetCursorPos(out POINT pt);
+        SetForegroundWindow(hWnd);
+
+        uint cmd = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD,
+            pt.x, pt.y, 0, hWnd, IntPtr.Zero);
+        DestroyMenu(menu);
+
+        if (cmd == IDM_QUIT)
+        {
+            _onQuit();
+            PostMessage(hWnd, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+        }
+    }
+}
