@@ -209,3 +209,6 @@ if (vkCode == 0x50 && ctrlDown && altDown) { OnExitRequested?.Invoke(); return 1
 | 7 | Play mode exits on first mouse move | WebView2 calls SetForegroundWindow on CDP input | Remove WinEventHook; use WH_KEYBOARD_LL for Alt+Tab |
 | 8 | Cube doesn't rotate from CDP events | CDP dispatchMouseEvent ignores movementX/Y | ExecuteScriptAsync with new MouseEvent |
 | 9 | Ctrl+Alt+P can't exit play mode | WH_KEYBOARD_LL consumes key before RegisterHotKey | Handle hotkey combo inside the hook callback |
+
+| 10 | Ctrl+Alt+P modifier miss | GetKeyState returns 0 for hook-consumed modifier | GetAsyncKeyState reads physical hardware state |
+| 11 | Keyboard dead after Esc + cursor hidden | BeginInvoke on WorkerW-parented form doesn't fire; hooks + cursor never restored | Unhook immediately inside LL callback; call ExitPlayMode sync; restore foreground with SetForegroundWindow |
