@@ -1,11 +1,9 @@
 using System.Windows.Forms;
 using WorldDesk;
+using WorldDesk.Library;
 
 static class Program
 {
-    // [STAThread] is required: WebView2 uses COM STA.
-    // Top-level statements don't get [STAThread] by default, so we use
-    // a class-based entry point.
     [STAThread]
     static void Main()
     {
@@ -15,14 +13,22 @@ static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
-        string agPath   = Path.Combine(AppContext.BaseDirectory, "Assets", "abyssal-garden", "index.html");
-        string lively   = @"C:\Users\yeodr\lively-test\abyssal\abyssal-steer.html";
-        string testPath = Path.Combine(AppContext.BaseDirectory, "Assets", "TestWorld", "index.html");
-        string url = File.Exists(lively)   ? new Uri(lively).AbsoluteUri
-                   : File.Exists(agPath)   ? new Uri(agPath).AbsoluteUri
-                   : File.Exists(testPath) ? new Uri(testPath).AbsoluteUri
-                   : "https://threejs.org/examples/webgl_animation_keyframes.html";
+        // Load the library from the Assets folder next to the executable.
+        string assetsFolder = Path.Combine(AppContext.BaseDirectory, "Assets");
+        var library = new WorldLibrary();
+        library.Load(assetsFolder);
 
-        Application.Run(new WorldDeskContext(url));
+        // Pick the starting world: restore last active, else first built-in, else live URL.
+        var settings = Settings.Load();
+        WorldEntry world =
+            (settings.ActiveWorldId != null
+                ? library.All.FirstOrDefault(e => e.Id == settings.ActiveWorldId)
+                : null)
+            ?? library.BuiltIn.FirstOrDefault()
+            ?? WorldLoader.FromUrl(
+                "https://threejs.org/examples/webgl_animation_keyframes.html",
+                name: "Three.js Keyframes Demo");
+
+        Application.Run(new WorldDeskContext(library, world));
     }
 }

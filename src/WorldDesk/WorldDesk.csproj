@@ -36,7 +36,8 @@
     <Content Include="Assets\TestWorld\**">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="Assets\abyssal-garden\**">
+    <Content Include="Assets\abyssal-garden\**"
+             Exclude="Assets\abyssal-garden\source\**;Assets\abyssal-garden\.github\**">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

@@ -21,6 +21,18 @@ public sealed class PlayModeController : IDisposable
     [DllImport("user32.dll")] static extern IntPtr FindWindowEx(IntPtr hWndParent, IntPtr hWndChildAfter, string? cls, string? title);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
     [DllImport("user32.dll")] static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, uint dwExtraInfo);
+    [DllImport("user32.dll")] static extern void SwitchToThisWindow(IntPtr hWnd, bool fAltTab);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, EntryHookProc fn, IntPtr mod, uint threadId);
+    [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr hHook);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hHook, int nCode, IntPtr wP, IntPtr lP);
+    [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string? n);
+    [DllImport("user32.dll")] static extern uint GetCurrentThreadId();
+
+    delegate IntPtr EntryHookProc(int nCode, IntPtr wParam, IntPtr lParam);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct KBDLL { public uint vkCode, scanCode, flags, time; public IntPtr extra; }
     [DllImport("user32.dll")] static extern int ShowCursor(bool bShow);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
@@ -37,9 +49,12 @@ public sealed class PlayModeController : IDisposable
     readonly IntPtr         _hwnd;
     readonly Action<bool>   _onPlayModeChanged;
     bool                    _inPlayMode;
-    bool                    _exitedViaEsc;
     IntPtr                  _iconHandle;
+    IntPtr                  _lastRealFg;
     System.Threading.Timer? _hintTimer;
+    System.Threading.Timer? _fgPoller;
+    IntPtr                  _entryHook;
+    EntryHookProc?          _entryCb;
 
     public bool IsInPlayMode => _inPlayMode;
 
@@ -49,6 +64,15 @@ public sealed class PlayModeController : IDisposable
         _onPlayModeChanged = onPlayModeChanged;
         _iconHandle        = FindDesktopIcons();
         RegisterHotKey(_hwnd, HOTKEY_ID, MOD_CONTROL | MOD_ALT, VK_P);
+        uint ourPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+        _fgPoller = new System.Threading.Timer(_ =>
+        {
+            IntPtr fg = GetForegroundWindow();
+            if (fg == IntPtr.Zero || !IsWindowVisible(fg) || IsShellWindow(fg)) return;
+            GetWindowThreadProcessId(fg, out uint pid);
+            if (pid == ourPid) return;
+            _lastRealFg = fg;
+        }, null, 0, 100);
     }
 
     public void OnHotKey(int id)
@@ -60,7 +84,27 @@ public sealed class PlayModeController : IDisposable
     {
         UnregisterHotKey(_hwnd, HOTKEY_ID);
         _hintTimer?.Dispose();
+        _fgPoller?.Dispose();
+        if (_entryHook != IntPtr.Zero) { UnhookWindowsHookEx(_entryHook); _entryHook = IntPtr.Zero; }
         if (_inPlayMode) ExitPlayMode();
+    }
+
+    IntPtr EscEntryHook(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode == 0 && !_inPlayMode && ((int)wParam == 0x0100 || (int)wParam == 0x0104))
+        {
+            var k = System.Runtime.InteropServices.Marshal.PtrToStructure<KBDLL>(lParam);
+            if (k.vkCode == 0x1B) // VK_ESCAPE
+            {
+                IntPtr fg = GetForegroundWindow();
+                if (IsShellWindow(fg) || fg == IntPtr.Zero)
+                {
+                    EnterPlayMode();
+                    return new IntPtr(1); // consume only on desktop
+                }
+            }
+        }
+        return CallNextHookEx(_entryHook, nCode, wParam, lParam);
     }
 
     void Toggle()
@@ -95,20 +139,25 @@ public sealed class PlayModeController : IDisposable
         _hintTimer?.Dispose();
         _hintTimer = null;
         _onPlayModeChanged(false);
-
-        // Ctrl+Alt+P exit passes Alt keyup through the hook to the desktop, which
-        // nudges Windows to settle focus back to the last real app. Esc has no
-        // passthrough key so inject the equivalent Alt down/up.
-        if (_exitedViaEsc)
-        {
-            _exitedViaEsc = false;
-            keybd_event(0x12, 0x38, 0, 0);        // VK_MENU down
-            keybd_event(0x12, 0x38, 0x0002, 0);   // VK_MENU up
-        }
     }
 
-    /// <summary>Called from hook thread on Esc exit -- marks that an Alt nudge is needed on exit.</summary>
-    public void RestoreFocus() => _exitedViaEsc = true;
+    /// <summary>
+    /// Called from the hook thread while still inside the Esc keydown callback.
+    /// For Ctrl+Alt+P, real hardware Alt goes to WorkerW (not consumed by the hook),
+    /// which causes Windows to settle Kiro's chat-composer element focus when the
+    /// user clicks back into it. Esc has no such passthrough key.
+    /// Fix: PostMessage Alt directly to Kiro's window so Electron sees the same
+    /// Alt down/up and settles its element focus identically.
+    /// PostMessage bypasses the LLKHF_INJECTED flag that blocks keybd_event.
+    /// </summary>
+    public void RestoreFocus()
+    {
+        if (_lastRealFg == IntPtr.Zero) return;
+        // WM_SYSKEYDOWN Alt: lParam = scan 0x38, context=1, prev=0, trans=0
+        PostMessage(_lastRealFg, 0x0104, (IntPtr)0x12, (IntPtr)0x20380001);
+        // WM_SYSKEYUP   Alt: lParam = scan 0x38, context=1, prev=1, trans=1
+        PostMessage(_lastRealFg, 0x0105, (IntPtr)0x12, (IntPtr)0xC0380001);
+    }
 
     static bool IsShellWindow(IntPtr hwnd)
     {
