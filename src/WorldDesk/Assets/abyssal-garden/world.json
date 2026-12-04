@@ -1,0 +1,31 @@
+{
+  "name": "Abyssal Garden",
+  "author": "Maksymilian Dendura",
+  "description": "An underwater WebGPU world. Swim through bioluminescent coral and drifting particles.",
+  "license": "MIT",
+  "source": "https://github.com/Noniv/abyssal-garden",
+  "entry": "index.html",
+  "needs": { "webgpu": true },
+  "controls": {
+    "move.forward": "KeyW",
+    "move.back":    "KeyS",
+    "move.left":    "KeyA",
+    "move.right":   "KeyD",
+    "move.up":      "KeyE",
+    "move.down":    "KeyQ",
+    "move.fast":    "ShiftLeft"
+  },
+  "patch": {
+    "keyNameFix":      true,
+    "fakePointerLock": true,
+    "fakeFullscreen":  true,
+    "focusGuard":      true,
+    "autoStart":       { "js": "(function(){function go(){var d=document.querySelector('#d');if(d)d.click();}if(document.body.classList.contains('m')){go();return;}var obs=new MutationObserver(function(list,o){if(document.body.classList.contains('m')){o.disconnect();go();}});obs.observe(document.body,{attributes:true});})();" },
+    "hide":            ["#f", "#o"]
+  },
+  "detail": {
+    "low":    "?q=low",
+    "medium": "?q=medium",
+    "high":   "?q=high"
+  }
+}

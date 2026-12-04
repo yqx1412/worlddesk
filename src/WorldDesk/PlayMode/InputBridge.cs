@@ -76,7 +76,6 @@ public sealed class InputBridge : IDisposable
     const int WM_MOUSEMOVE   = 0x0200;
     const uint LLKHF_ALTDOWN = 0x20;
     const int VK_TAB         = 0x09;
-    const int VK_ESCAPE      = 0x1B;
     const uint WM_QUIT       = 0x0012;
 
     // Keys consumed in play mode and forwarded to the world.
@@ -92,7 +91,6 @@ public sealed class InputBridge : IDisposable
         0x31, 0x32, 0x33, 0x34, 0x35, // 1-5
         0x70, 0x71, 0x72, 0x73,       // F1-F4
         0x46, 0x52, 0x47,             // F R G
-
     };
 
     // ── Fields ────────────────────────────────────────────────────────────────
@@ -107,7 +105,7 @@ public sealed class InputBridge : IDisposable
     // volatile: written from either thread, read from either thread
     volatile bool _active;
     volatile bool _passThrough;     // true → callbacks pass everything through immediately
-    volatile bool _consumeEscUp;    // true -- eat the Esc keyup after consuming the keydown
+
 
     // Hook-thread-only state (no synchronisation needed)
     uint    _hookThreadId;
@@ -116,8 +114,7 @@ public sealed class InputBridge : IDisposable
     int     _physCenterX, _physCenterY;
     bool    _skipNextMouseMove;
     int     _virtualX, _virtualY;
-    bool    _ctrlHeld;              // manual tracking — GetAsyncKeyState unreliable in LL callback
-
+    bool             _ctrlHeld;              // manual tracking — GetAsyncKeyState unreliable in LL callback
     const float MouseScale = 0.005f;
 
     public Action? OnExitRequested;
@@ -142,7 +139,7 @@ public sealed class InputBridge : IDisposable
         if (_active) return;
         _active      = true;
         _passThrough = false;
-        _consumeEscUp = false;
+
         _ctrlHeld    = false;
         UpdatePhysCenter();
 
@@ -155,7 +152,7 @@ public sealed class InputBridge : IDisposable
         if (!_active) return;
         _active      = false;
         _passThrough = true;
-        _consumeEscUp = false;
+
         // Ask the hook thread's message loop to exit — it will unhook in its finally block.
         if (_hookThreadId != 0)
             PostThreadMessage(_hookThreadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
@@ -272,27 +269,11 @@ public sealed class InputBridge : IDisposable
         bool altDown = (k.flags & LLKHF_ALTDOWN) != 0;
 
         // Immediate pass-through once we are winding down.
-
-        // Consume Esc keyup if we ate the keydown (must be before passthrough check).
-        if (isUp && k.vkCode == VK_ESCAPE && _consumeEscUp)
-        {
-            _consumeEscUp = false;
-            return new IntPtr(1);
-        }
         if (_passThrough)
             return CallNextHookEx(_kbHook, nCode, wParam, lParam);
 
         // ── Exit conditions ───────────────────────────────────────────────────
 
-        // Esc exits play mode -- both keydown and keyup are consumed so they never
-        // reach the foreground app (prevents Kiro blurring the chat composer).
-
-        if (isDown && k.vkCode == VK_ESCAPE)
-        {
-            _consumeEscUp = true;
-            TriggerExit();
-            return new IntPtr(1);
-        }
         if (isDown && k.vkCode == VK_TAB && altDown)
         {
             TriggerExit();
