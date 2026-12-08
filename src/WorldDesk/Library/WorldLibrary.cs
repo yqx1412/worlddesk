@@ -167,6 +167,95 @@ public sealed class WorldLibrary
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
+    /// <summary>
+    /// Saves the user's extra capture keys for a world to its world.json.
+    /// Only updates "extraCapture"; the author's "controls" metadata is untouched.
+    /// </summary>
+    public string? SaveControls(string id, string[] extraCapture)
+    {
+        WorldEntry? entry = _entries.FirstOrDefault(e => e.Id == id);
+        if (entry?.FolderPath == null) return null;
+
+        string jsonPath = Path.Combine(entry.FolderPath, "world.json");
+        WorldJson existing;
+        try   { existing = File.Exists(jsonPath)
+                    ? (JsonSerializer.Deserialize<WorldJson>(File.ReadAllText(jsonPath), JsonOpts) ?? new WorldJson())
+                    : new WorldJson(); }
+        catch { existing = new WorldJson(); }
+
+        var merged = new
+        {
+            name         = existing.Name,
+            author       = existing.Author,
+            description  = existing.Description,
+            license      = existing.License,
+            source       = existing.Source,
+            entry        = existing.Entry,
+            needs        = existing.Needs,
+            controls     = existing.Controls,
+            extraCapture = extraCapture.Length > 0 ? extraCapture : null,
+            keyBindings  = existing.KeyBindings,
+            patch        = existing.Patch,
+            detail       = existing.Detail,
+        };
+        File.WriteAllText(jsonPath, JsonSerializer.Serialize(merged, JsonOpts));
+        return entry.FolderPath;
+    }
+
+    /// <summary>Saves the user's key-binding overrides (action → DOM code) to world.json.</summary>
+    public string? SaveKeyBindings(string id, Dictionary<string, string> keyBindings)
+    {
+        WorldEntry? entry = _entries.FirstOrDefault(e => e.Id == id);
+        if (entry?.FolderPath == null) return null;
+
+        string jsonPath = Path.Combine(entry.FolderPath, "world.json");
+        // Read for fields we don't own (name, author, patch, etc.),
+        // but use the in-memory Meta for controls/extraCapture so a corrupt
+        // on-disk copy never overwrites the authoritative loaded data.
+        WorldJson disk;
+        try   { disk = File.Exists(jsonPath)
+                    ? (JsonSerializer.Deserialize<WorldJson>(File.ReadAllText(jsonPath), JsonOpts) ?? new WorldJson())
+                    : new WorldJson(); }
+        catch { disk = new WorldJson(); }
+
+        var meta = entry.Meta ?? disk;
+        var merged = new
+        {
+            name         = meta.Name         ?? disk.Name,
+            author       = meta.Author       ?? disk.Author,
+            description  = meta.Description  ?? disk.Description,
+            license      = meta.License      ?? disk.License,
+            source       = meta.Source       ?? disk.Source,
+            entry        = meta.Entry        ?? disk.Entry,
+            needs        = meta.Needs        ?? disk.Needs,
+            controls     = meta.Controls     ?? disk.Controls,   // authoritative from memory
+            extraCapture = meta.ExtraCapture ?? disk.ExtraCapture,
+            keyBindings  = keyBindings.Count > 0 ? keyBindings : null,
+            patch        = meta.Patch        ?? disk.Patch,
+            detail       = meta.Detail       ?? disk.Detail,
+        };
+        File.WriteAllText(jsonPath, JsonSerializer.Serialize(merged, JsonOpts));
+
+        // Keep the in-memory entry current so SwitchTo() picks up the new bindings.
+        entry.Meta = new WorldJson
+        {
+            Name         = meta.Name,
+            Author       = meta.Author,
+            Description  = meta.Description,
+            License      = meta.License,
+            Source       = meta.Source,
+            Entry        = meta.Entry,
+            Needs        = meta.Needs,
+            Controls     = meta.Controls,
+            ExtraCapture = meta.ExtraCapture,
+            KeyBindings  = keyBindings.Count > 0 ? keyBindings : null,
+            Patch        = meta.Patch,
+            Detail       = meta.Detail,
+        };
+
+        return entry.FolderPath;
+    }
+
     static string ShortGuid() => Guid.NewGuid().ToString("N")[..8];
 
     static void CopyDirectory(string src, string dst)

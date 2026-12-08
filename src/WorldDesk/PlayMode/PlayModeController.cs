@@ -107,19 +107,10 @@ public sealed class PlayModeController : IDisposable
         return CallNextHookEx(_entryHook, nCode, wParam, lParam);
     }
 
-    void Toggle()
+    public void Toggle()
     {
-        if (_inPlayMode)
-        {
-            ExitPlayMode();
-        }
-        else
-        {
-            // Only enter from the desktop -- ignore if any app window is in front.
-            IntPtr fg = GetForegroundWindow();
-            if (IsShellWindow(fg) || fg == IntPtr.Zero)
-                EnterPlayMode();
-        }
+        if (_inPlayMode) ExitPlayMode();
+        else             EnterPlayMode(); // tray / hotkey callers both welcome
     }
 
     void EnterPlayMode()

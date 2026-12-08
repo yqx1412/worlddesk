@@ -1,0 +1,287 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+
+namespace WorldDesk.Library;
+
+/// <summary>
+/// Single main window with a sidebar nav — Library and Settings are views within it.
+/// Replaces the separate LibraryWindow + SettingsWindow.
+/// </summary>
+public sealed class MainWindow : Form
+{
+    public event Action<WorldEntry>? WorldSelected;
+    public event Action<Settings>?  SettingsChanged;
+    public event Action<string, Dictionary<string,string>>? ControlsSaved;
+    public event Action<string, Dictionary<string,string>>? KeyBindingsSaved;
+
+    private CoreWebView2Controller?  _controller;
+    private CoreWebView2Environment? _env;
+    private readonly WorldLibrary   _library;
+    private readonly Settings       _settings;
+    private string?                 _activeWorldId;
+    private readonly Dictionary<string, CheckResult> _checks = new();
+
+    public MainWindow(WorldLibrary library, string? activeWorldId, Settings settings)
+    {
+        _library       = library;
+        _activeWorldId = activeWorldId;
+        _settings      = settings;
+
+        Text            = "WorldDesk";
+        Size            = new System.Drawing.Size(960, 600);
+        MinimumSize     = new System.Drawing.Size(640, 440);
+        StartPosition   = FormStartPosition.CenterScreen;
+        BackColor       = System.Drawing.Color.FromArgb(13, 13, 20);
+        ShowInTaskbar   = true;
+        FormBorderStyle = FormBorderStyle.Sizable;
+    }
+
+    public void SetActiveWorld(string id)
+    {
+        _activeWorldId = id;
+        RefreshWorlds();
+    }
+
+    /// <summary>Switch to a named view ("library" or "settings") after the page loads.</summary>
+    public void ShowView(string view)
+    {
+        if (_controller?.CoreWebView2 is { } wv)
+            wv.PostWebMessageAsString($"{{\"type\":\"showView\",\"view\":\"{view}\"}}");
+        else
+            _pendingView = view; // applied in NavigationCompleted
+    }
+    private string? _pendingView;
+
+    protected override async void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+
+        string ud = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "WorldDesk", "WebView2-UI");
+        Directory.CreateDirectory(ud);
+
+        _env = await CoreWebView2Environment.CreateAsync(null, ud);
+        _controller = await _env.CreateCoreWebView2ControllerAsync(Handle);
+        _controller.Bounds    = ClientRectangle;
+        _controller.IsVisible = true;
+
+        var wv = _controller.CoreWebView2;
+        wv.Settings.AreDefaultContextMenusEnabled = false;
+        wv.Settings.IsStatusBarEnabled            = false;
+        wv.Settings.AreDevToolsEnabled            = true;
+
+        wv.WebMessageReceived  += OnMessage;
+        wv.NavigationCompleted += (_, _) =>
+        {
+            SendWorlds(wv);
+            SendSettings(wv);
+            if (_pendingView != null)
+            {
+                wv.PostWebMessageAsString($"{{\"type\":\"showView\",\"view\":\"{_pendingView}\"}}");
+                _pendingView = null;
+            }
+        };
+
+        wv.NavigateToString(BuildHtml());
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        if (_controller != null) _controller.Bounds = ClientRectangle;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _controller?.Close();
+        base.Dispose(disposing);
+    }
+
+    // ── Messaging ─────────────────────────────────────────────────────────────
+
+    void SendWorlds(CoreWebView2 wv)
+    {
+        string json = LibraryHtml.BuildWorldData(_library.All, _activeWorldId, _checks);
+        wv.PostWebMessageAsString(json);
+    }
+
+    void SendSettings(CoreWebView2 wv)
+    {
+        var s = _settings;
+        var payload = JsonSerializer.Serialize(new
+        {
+            type                = "settings",
+            autoPauseFullScreen = s.AutoPauseFullScreen,
+            autoPauseLocked     = s.AutoPauseLocked,
+            detail              = s.Detail.ToString().ToLower(),
+            fpsCap              = s.FpsCap == FpsCap.Cap30 ? "30"
+                                : s.FpsCap == FpsCap.Cap60 ? "60" : "0",
+            startWithWindows    = s.StartWithWindows,
+        });
+        wv.PostWebMessageAsString(payload);
+    }
+
+    void RefreshWorlds()
+    {
+        if (_controller?.CoreWebView2 is { } wv) SendWorlds(wv);
+    }
+
+    void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        string raw;
+        try { raw = e.TryGetWebMessageAsString(); } catch { return; }
+
+        Msg? msg;
+        try { msg = JsonSerializer.Deserialize<Msg>(raw, _json); } catch { return; }
+        if (msg == null) return;
+
+        switch (msg.Action)
+        {
+            // ── Library actions ───────────────────────────────────────────────
+            case "selectWorld":
+                if (_library.All.FirstOrDefault(w => w.Id == msg.Id) is { } entry)
+                {
+                    _activeWorldId = entry.Id;
+                    WorldSelected?.Invoke(entry);
+                }
+                break;
+
+            case "importFile":   Invoke(HandleImportFile);   break;
+            case "importFolder": Invoke(HandleImportFolder); break;
+
+            case "importUrl":
+                if (!string.IsNullOrWhiteSpace(msg.Data))
+                    Invoke(() =>
+                    {
+                        var ie = _library.ImportUrl(msg.Data!);
+                        _activeWorldId = ie.Id;
+                        WorldSelected?.Invoke(ie);
+                        RefreshWorlds();
+                        _ = RunCheckAsync(ie);
+                    });
+                break;
+
+            case "removeWorld":
+                if (msg.Id != null)
+                    Invoke(() => { _library.Remove(msg.Id); RefreshWorlds(); });
+                break;
+
+            // ── Settings actions ──────────────────────────────────────────────
+            case "saveControls" when msg.Id != null:
+                var extra = msg.ExtraCapture ?? Array.Empty<string>();
+                _library.SaveControls(msg.Id, extra);
+                Invoke(() => ControlsSaved?.Invoke(msg.Id,
+                    extra.ToDictionary(k => k, k => k)));
+                break;
+
+            case "saveBindings" when msg.Id != null:
+                // Parse keyBindings directly from the raw JSON (System.Text.Json
+                // may not forward [property: JsonPropertyName] to the ctor param).
+                Dictionary<string,string> kb2;
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(raw);
+                    kb2 = doc.RootElement.TryGetProperty("keyBindings", out var kbEl)
+                        ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string,string>>(kbEl.GetRawText()) ?? new()
+                        : new();
+                }
+                catch { kb2 = new(); }
+                var kbFolder2 = _library.SaveKeyBindings(msg.Id, kb2);
+                if (kbFolder2 != null)
+                {
+                    var kbEntry2 = _library.All.FirstOrDefault(w => w.Id == msg.Id);
+                    if (kbEntry2 != null)
+                        Invoke(() => KeyBindingsSaved?.Invoke(msg.Id, kb2));
+                }
+                break;
+
+            case "saveSettings" when msg.S != null:
+                var sp = msg.S;
+                var updated = new Settings
+                {
+                    ActiveWorldId       = _settings.ActiveWorldId,
+                    Hotkey              = _settings.Hotkey,
+                    AutoPauseFullScreen = sp.AutoPauseFullScreen,
+                    AutoPauseLocked     = sp.AutoPauseLocked,
+                    Detail              = sp.Detail == "low"    ? DetailLevel.Low
+                                        : sp.Detail == "medium" ? DetailLevel.Medium
+                                                               : DetailLevel.High,
+                    FpsCap              = sp.FpsCap == "30" ? FpsCap.Cap30
+                                        : sp.FpsCap == "0"  ? FpsCap.Uncapped
+                                                           : FpsCap.Cap60,
+                    StartWithWindows    = sp.StartWithWindows,
+                };
+                Invoke(() => SettingsChanged?.Invoke(updated));
+                break;
+        }
+    }
+
+    // ── Import helpers ────────────────────────────────────────────────────────
+
+    async Task RunCheckAsync(WorldEntry entry)
+    {
+        if (_env == null) return;
+        try
+        {
+            var r = await ImportChecker.RunAsync(entry, _env);
+            _checks[entry.Id] = r;
+            RefreshWorlds();
+        }
+        catch { }
+    }
+
+    void HandleImportFile()
+    {
+        using var dlg = new OpenFileDialog
+        {
+            Title  = "Import world (HTML file)",
+            Filter = "HTML files|*.html;*.htm|All files|*.*",
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        var e2 = _library.ImportHtmlFile(dlg.FileName);
+        _activeWorldId = e2.Id;
+        WorldSelected?.Invoke(e2);
+        RefreshWorlds();
+        _ = RunCheckAsync(e2);
+    }
+
+    void HandleImportFolder()
+    {
+        using var dlg = new FolderBrowserDialog
+        {
+            Description            = "Select a world folder",
+            UseDescriptionForTitle = true,
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        var e2 = _library.ImportFolder(dlg.SelectedPath);
+        _activeWorldId = e2.Id;
+        WorldSelected?.Invoke(e2);
+        RefreshWorlds();
+        _ = RunCheckAsync(e2);
+    }
+
+    // ── Types ─────────────────────────────────────────────────────────────────
+
+    static readonly JsonSerializerOptions _json =
+        new() { PropertyNamingPolicy        = JsonNamingPolicy.CamelCase,
+                PropertyNameCaseInsensitive = true };
+
+    record SettingsPayload(
+        bool AutoPauseFullScreen, bool AutoPauseLocked,
+        string Detail, string FpsCap, bool StartWithWindows);
+
+    sealed record Msg(
+        [property: JsonPropertyName("action")]       string    Action,
+        [property: JsonPropertyName("id")]           string?   Id           = null,
+        [property: JsonPropertyName("data")]         string?   Data         = null,
+        [property: JsonPropertyName("extraCapture")] string[]? ExtraCapture = null,
+        [property: JsonPropertyName("keyBindings")]  Dictionary<string,string>? KeyBindings = null,
+        [property: JsonPropertyName("s")]            SettingsPayload? S     = null);
+
+    // ── HTML ──────────────────────────────────────────────────────────────────
+
+    static string BuildHtml() => LibraryHtml.BuildMain();
+}

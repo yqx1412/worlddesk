@@ -3,6 +3,7 @@ using Microsoft.Web.WebView2.Core;
 using WorldDesk.Library;
 using WorldDesk.Patch;
 using WorldDesk.PlayMode;
+using WorldDesk.Power;
 
 namespace WorldDesk.Host;
 
@@ -15,46 +16,55 @@ namespace WorldDesk.Host;
 /// </summary>
 public sealed class WallpaperWindow : Form
 {
-    private WorldEntry              _entry;    // mutable: updated by SwitchTo
+    private WorldEntry              _entry;
+    private Settings                _settings;
     private CoreWebView2Controller? _controller;
     private PlayModeController?     _playMode;
     private InputBridge?            _input;
+    private PowerWatcher?           _power;
+    private string?                 _patchScriptId;
+    private string?                 _remapScriptId;
+    private bool                    _webViewSuspended;  // true only after TrySuspendAsync succeeds
 
-    /// <summary>ID of the currently loaded world (exposed for the library highlight).</summary>
     public string CurrentWorldId => _entry.Id;
 
-    public WallpaperWindow(WorldEntry entry)
+    public WallpaperWindow(WorldEntry entry, Settings settings)
     {
-        _entry = entry;
+        _entry    = entry;
+        _settings = settings;
 
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar   = false;
         BackColor       = System.Drawing.Color.Black;
-
-        // Screen.PrimaryScreen.Bounds returns logical pixels (DPI-independent),
-        // which is what WinForms Form.Bounds expects.
-        Bounds = Screen.PrimaryScreen!.Bounds;
+        Bounds          = Screen.PrimaryScreen!.Bounds;
     }
 
     protected override async void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
 
-        // Attach AFTER the handle exists (OnLoad guarantees Handle is valid).
         WallpaperHost.Attach(Handle);
 
-        // Input bridge + play mode controller.
         _input    = new InputBridge(Handle);
         _playMode = new PlayModeController(Handle, OnPlayModeChanged);
         _input.OnExitRequested = () => _playMode?.ExitPlayMode();
         _input.OnRestoreFocus  = () => _playMode?.RestoreFocus();
 
+        // Power watcher: marshal callback to the UI thread.
+        _power = new PowerWatcher(
+            () => _settings,
+            shouldPause =>
+            {
+                if (!IsDisposed && IsHandleCreated)
+                    BeginInvoke(() => SetPaused(shouldPause));
+            });
+
         try
         {
-            string udFolder = Path.Combine(
+            string udFolder = System.IO.Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "WorldDesk", "WebView2");
-            Directory.CreateDirectory(udFolder);
+            System.IO.Directory.CreateDirectory(udFolder);
 
             var env = await CoreWebView2Environment.CreateAsync(
                 browserExecutableFolder: null,
@@ -69,21 +79,30 @@ public sealed class WallpaperWindow : Form
             wv.Settings.AreDefaultContextMenusEnabled = false;
             wv.Settings.AreDevToolsEnabled            = true;
 
-            // Base fixes: pointer lock, fullscreen, focus guard, key name correction.
-            // Registered once, permanent. Auto-start and hide are per-navigation below
-            // so they fire correctly after SwitchTo() as well.
-            await PatchLayer.ApplyAsync(wv, PatchOptions.Default);
+            // Base patch: applies on every document creation; includes detail + fps.
+            _patchScriptId = await PatchLayer.ApplyAsync(
+                wv, PatchOptions.From(_entry.Meta?.Patch, _settings));
 
-            // Per-navigation: apply world-specific patch (hide + auto-start) via PatchLayer.
+            // Key-remap: user-defined binding overrides (e.g. W → R).
+            _remapScriptId = await PatchLayer.ApplyKeyRemapAsync(
+                wv, BuildRemapTable(_entry.Meta));
+
+            // Per-navigation: world-specific hide + auto-start.
             wv.NavigationCompleted += async (_, args) =>
             {
                 if (!args.IsSuccess || _entry.Meta?.Patch is not { } patch) return;
-                var opts = PatchOptions.From(patch);
-                await PatchLayer.ApplyPerNavAsync(wv, opts);
+                await PatchLayer.ApplyPerNavAsync(wv, PatchOptions.From(patch, _settings));
             };
 
-            wv.Navigate(_entry.NavigateUrl);
+            wv.Navigate(DetailUrl(_entry));
             _input?.SetWebView(wv);
+            _input?.SetWorldControls(_entry.Meta);
+
+            // WebView2 is now ready. If the power watcher already determined
+            // we should be paused (e.g. battery was offline on first poll),
+            // apply it now -- the early poll returned before _controller existed.
+            if (_power?.IsPaused == true)
+                SetPaused(true);
         }
         catch (Exception ex)
         {
@@ -95,17 +114,88 @@ public sealed class WallpaperWindow : Form
         }
     }
 
-    /// <summary>
-    /// Navigate to a different world without restarting WebView2.
-    /// Updates _entry before calling Navigate so the NavigationCompleted
-    /// hook picks up the new world's auto-start and hide rules.
-    /// </summary>
-    public void SwitchTo(WorldEntry entry)
+    // ── Public API ────────────────────────────────────────────────────────────
+
+    /// <summary>Navigate to a different world without restarting WebView2.</summary>
+    public async void SwitchTo(WorldEntry entry)
     {
         _entry = entry;
-        if (_controller?.CoreWebView2 is { } wv)
-            wv.Navigate(entry.NavigateUrl);
+        _input?.SetWorldControls(entry.Meta);
+        if (_controller?.CoreWebView2 is not { } wv) return;
+
+        // Update remap script for the new world.
+        if (_remapScriptId != null)
+            wv.RemoveScriptToExecuteOnDocumentCreated(_remapScriptId);
+        _remapScriptId = await PatchLayer.ApplyKeyRemapAsync(wv, BuildRemapTable(entry.Meta));
+
+        wv.Navigate(DetailUrl(entry));
     }
+
+    /// <summary>
+    /// Apply updated settings.  Re-registers the patch script and re-navigates
+    /// if detail level or FPS cap changed, so the new script takes effect.
+    /// </summary>
+    public async void UpdateSettings(Settings newSettings)
+    {
+        bool visualChanged = newSettings.Detail != _settings.Detail
+                          || newSettings.FpsCap != _settings.FpsCap;
+        _settings = newSettings;
+
+        if (_controller?.CoreWebView2 is not { } wv) return;
+
+        if (visualChanged)
+        {
+            // Remove old script and add a new one with updated options.
+            if (_patchScriptId != null)
+            {
+                wv.RemoveScriptToExecuteOnDocumentCreated(_patchScriptId);
+                _patchScriptId = null;
+            }
+            _patchScriptId = await PatchLayer.ApplyAsync(
+                wv, PatchOptions.From(_entry.Meta?.Patch, _settings));
+            wv.Navigate(DetailUrl(_entry));
+        }
+    }
+
+    /// <summary>Toggle play mode on/off.</summary>
+    public void TogglePlayMode() => _playMode?.Toggle();
+
+    /// <summary>Apply new key-binding overrides after the user edits them in the UI.</summary>
+    public async void SetKeyBindings(WorldJson updatedMeta)
+    {
+        // WorldEntry is a class; update the Meta field directly via reflection isn't possible,
+        // so we store the updated meta separately and use it for remap/input.
+        _input?.SetWorldControls(updatedMeta);
+
+        if (_controller?.CoreWebView2 is not { } wv) return;
+        if (_remapScriptId != null)
+            wv.RemoveScriptToExecuteOnDocumentCreated(_remapScriptId);
+        _remapScriptId = await PatchLayer.ApplyKeyRemapAsync(wv, BuildRemapTable(updatedMeta));
+        // Re-navigate so the new remap script takes effect.
+        wv.Navigate(DetailUrl(_entry));
+    }
+
+    /// <summary>Build the userCode→defaultCode remap table from world metadata.</summary>
+    static Dictionary<string, string> BuildRemapTable(WorldJson? meta)
+    {
+        var table = new Dictionary<string, string>();
+        if (meta?.Controls == null || meta.KeyBindings == null) return table;
+        foreach (var (action, defaultCode) in meta.Controls)
+        {
+            if (meta.KeyBindings.TryGetValue(action, out var userCode)
+                && !string.Equals(userCode, defaultCode, StringComparison.OrdinalIgnoreCase))
+            {
+                table[userCode] = defaultCode; // press userCode → world sees defaultCode
+            }
+        }
+        return table;
+    }
+
+    /// <summary>Manually pause or resume (from the tray Pause toggle).</summary>
+    public void SetManualPause(bool paused) => _power?.SetManualPause(paused);
+
+    /// <summary>True when the power watcher has applied a manual pause.</summary>
+    public bool IsManualPause => _power?.IsManualPause ?? false;
 
     // ── Resize + DPI ──────────────────────────────────────────────────────────
 
@@ -146,6 +236,7 @@ public sealed class WallpaperWindow : Form
     {
         if (disposing)
         {
+            _power?.Dispose();
             _playMode?.Dispose();
             _input?.Dispose();
             _controller?.Close();
@@ -153,12 +244,54 @@ public sealed class WallpaperWindow : Form
         base.Dispose(disposing);
     }
 
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Appends the detail-level query string from world.json (if present).
+    /// Example: "?q=low" appended to "https://world.worlddesk/index.html".
+    /// </summary>
+    string DetailUrl(WorldEntry entry)
+    {
+        var suffix = _settings.Detail switch
+        {
+            DetailLevel.Low    => entry.Meta?.Detail?.Low,
+            DetailLevel.Medium => entry.Meta?.Detail?.Medium,
+            DetailLevel.High   => entry.Meta?.Detail?.High,
+            _                  => null,
+        };
+        if (string.IsNullOrEmpty(suffix)) return entry.NavigateUrl;
+
+        var baseUrl = entry.NavigateUrl;
+        // Convert "?k=v" to "&k=v" when the URL already carries a query string.
+        if (suffix.StartsWith('?') && baseUrl.Contains('?'))
+            suffix = '&' + suffix[1..];
+        return baseUrl + suffix;
+    }
+
+    async void SetPaused(bool shouldPause)
+    {
+        if (_controller?.CoreWebView2 is not { } wv) return;
+        try
+        {
+            if (shouldPause && !_webViewSuspended)
+            {
+                bool ok = await wv.TrySuspendAsync();
+                if (ok) _webViewSuspended = true;
+            }
+            else if (!shouldPause && _webViewSuspended)
+            {
+                wv.Resume();
+                _webViewSuspended = false;
+            }
+            // If states already match, do nothing — avoids the 0x8007139F state error.
+        }
+        catch { /* ignore transient COM state errors */ }
+    }
+
     // ── Play mode callbacks ───────────────────────────────────────────────────
 
     void OnPlayModeChanged(bool entered)
     {
-        // Always enable/disable the input bridge regardless of WebView2 state,
-        // so the keyboard hook is never left dangling after exit.
         if (entered)
             _input?.Enable();
         else
@@ -184,7 +317,8 @@ public sealed class WallpaperWindow : Form
         }
         else
         {
-            _ = wv.ExecuteScriptAsync("var h=document.getElementById('__wd_hint');if(h)h.remove();");
+            _ = wv.ExecuteScriptAsync(
+                "var h=document.getElementById('__wd_hint');if(h)h.remove();");
         }
     }
 }

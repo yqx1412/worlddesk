@@ -31,7 +31,7 @@ public sealed class WorldEntry
     public string?              ThumbPath   { get; init; }
 
     /// <summary>Parsed world.json, or null if the world has no world.json.</summary>
-    public WorldJson?           Meta        { get; init; }
+    public WorldJson?           Meta        { get; internal set; }
 
     /// <summary>True when world.json declares { "needs": { "webgpu": true } }.</summary>
     public bool NeedsWebGpu => Meta?.Needs?.WebGpu == true;

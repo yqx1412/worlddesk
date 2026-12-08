@@ -1,6 +1,9 @@
+using System.Drawing;
 using System.Windows.Forms;
+using WorldDesk.Assets;
 using WorldDesk.Host;
 using WorldDesk.Library;
+using WorldDesk.Tray;
 
 namespace WorldDesk;
 
@@ -8,51 +11,98 @@ sealed class WorldDeskContext : ApplicationContext
 {
     private readonly WorldLibrary    _library;
     private readonly WallpaperWindow _wallpaper;
-    private readonly NotifyIcon      _tray;
-    private LibraryWindow?           _libraryWindow;
+    private readonly TrayManager     _tray;
+    private readonly Icon            _appIcon;
+    private Settings                 _settings;
 
-    public WorldDeskContext(WorldLibrary library, WorldEntry initialWorld)
+    private MainWindow? _mainWindow;
+
+    public WorldDeskContext(WorldLibrary library, WorldEntry initialWorld, Settings settings)
     {
+        _settings  = settings;
         _library   = library;
-        _wallpaper = new WallpaperWindow(initialWorld);
-        _wallpaper.Show(); // triggers OnLoad → WorkerW attach → WebView2 init
+        _wallpaper = new WallpaperWindow(initialWorld, settings);
+        _wallpaper.Show();
 
-        _tray = new NotifyIcon
-        {
-            Visible = true,
-            Text    = "WorldDesk",
-            Icon    = SystemIcons.Application,
-        };
-        var menu = new ContextMenuStrip();
-        menu.Items.Add("Library\u2026",        null, (_, _) => OpenLibrary());
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Quit", null, (_, _) => ExitThread());
-        _tray.ContextMenuStrip = menu;
-        _tray.DoubleClick     += (_, _) => OpenLibrary();
+        _appIcon = AppIcon.Create();
+
+        _tray = new TrayManager(_wallpaper, ExitThread);
+        _tray.LibraryRequested  += OpenMain;
+        _tray.SettingsRequested += OpenMainSettings;
     }
 
-    // ── Library window ────────────────────────────────────────────────────────
+    // ── Main window ───────────────────────────────────────────────────────────
 
-    void OpenLibrary()
+    void OpenMain()
     {
-        if (_libraryWindow == null || _libraryWindow.IsDisposed)
+        EnsureMainWindow();
+        _mainWindow!.Show();
+        _mainWindow.Activate();
+    }
+
+    void OpenMainSettings()
+    {
+        EnsureMainWindow();
+        // A message tells the page to switch to the settings view.
+        _mainWindow!.ShowView("settings");
+        _mainWindow.Show();
+        _mainWindow.Activate();
+    }
+
+    void EnsureMainWindow()
+    {
+        if (_mainWindow == null || _mainWindow.IsDisposed)
         {
-            _libraryWindow = new LibraryWindow(_library, _wallpaper.CurrentWorldId);
-            _libraryWindow.WorldSelected += SwitchWorld;
+            _mainWindow = new MainWindow(_library, _wallpaper.CurrentWorldId, _settings);
+            _mainWindow.WorldSelected    += SwitchWorld;
+            _mainWindow.SettingsChanged  += ApplySettings;
+            _mainWindow.ControlsSaved    += ApplyControls;
+            _mainWindow.KeyBindingsSaved += ApplyKeyBindings;
         }
-
-        if (_libraryWindow.WindowState == FormWindowState.Minimized)
-            _libraryWindow.WindowState = FormWindowState.Normal;
-
-        _libraryWindow.Show();
-        _libraryWindow.Activate();
+        if (_mainWindow.WindowState == FormWindowState.Minimized)
+            _mainWindow.WindowState = FormWindowState.Normal;
     }
 
     void SwitchWorld(WorldEntry entry)
     {
         _wallpaper.SwitchTo(entry);
-        _libraryWindow?.SetActiveWorld(entry.Id);
-        new Settings { ActiveWorldId = entry.Id }.Save();
+        _mainWindow?.SetActiveWorld(entry.Id);
+        _settings.ActiveWorldId = entry.Id;
+        _settings.Save();
+    }
+
+    void ApplySettings(Settings updated)
+    {
+        _settings = updated;
+        _settings.Save();
+        _settings.ApplyStartWithWindows();
+        _wallpaper.UpdateSettings(_settings);
+    }
+
+    void ApplyControls(string worldId, Dictionary<string, string> controls)
+    {
+        // Legacy path — kept for compatibility; no-op in the new binding system.
+    }
+
+    void ApplyKeyBindings(string worldId, Dictionary<string, string> keyBindings)
+    {
+        if (worldId != _wallpaper.CurrentWorldId) return;
+        // Reload entry meta from library so the full controls+bindings are merged.
+        var entry = _library.All.FirstOrDefault(e => e.Id == worldId);
+        if (entry == null) return;
+        // Build an updated WorldJson with the saved bindings applied.
+        var meta = entry.Meta == null
+            ? new Library.WorldJson { KeyBindings = keyBindings }
+            : new Library.WorldJson
+            {
+                Name         = entry.Meta.Name,
+                Controls     = entry.Meta.Controls,
+                ExtraCapture = entry.Meta.ExtraCapture,
+                KeyBindings  = keyBindings.Count > 0 ? keyBindings : null,
+                Patch        = entry.Meta.Patch,
+                Detail       = entry.Meta.Detail,
+            };
+        _wallpaper.SetKeyBindings(meta);
     }
 
     // ── Cleanup ───────────────────────────────────────────────────────────────
@@ -61,9 +111,9 @@ sealed class WorldDeskContext : ApplicationContext
     {
         if (disposing)
         {
-            _tray.Visible = false;
             _tray.Dispose();
-            _libraryWindow?.Dispose();
+            _appIcon.Dispose();
+            _mainWindow?.Dispose();
             _wallpaper.Dispose();
         }
         base.Dispose(disposing);

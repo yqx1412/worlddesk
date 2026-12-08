@@ -7,7 +7,26 @@ static class Program
     [STAThread]
     static void Main()
     {
-        using var mutex = new Mutex(true, "WorldDesk_SingleInstance", out bool first);
+        // Log unhandled exceptions to %TEMP%\worlddesk_crash.txt so silent exits are visible.
+        AppDomain.CurrentDomain.UnhandledException += (_, ex) =>
+        {
+            try { File.WriteAllText(
+                Path.Combine(Path.GetTempPath(), "worlddesk_crash.txt"),
+                ex.ExceptionObject?.ToString() ?? "unknown"); } catch { }
+        };
+
+        bool first;
+        try
+        {
+            var mutex = new Mutex(true, "WorldDesk_SingleInstance", out first);
+            // Keep mutex alive for the app lifetime.
+            GC.KeepAlive(mutex);
+        }
+        catch (AbandonedMutexException)
+        {
+            // Previous instance crashed without releasing: we now own the mutex, proceed.
+            first = true;
+        }
         if (!first) return;
 
         Application.EnableVisualStyles();
@@ -29,6 +48,6 @@ static class Program
                 "https://threejs.org/examples/webgl_animation_keyframes.html",
                 name: "Three.js Keyframes Demo");
 
-        Application.Run(new WorldDeskContext(library, world));
+        Application.Run(new WorldDeskContext(library, world, settings));
     }
 }

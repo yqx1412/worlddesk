@@ -1,4 +1,5 @@
 using Microsoft.Web.WebView2.Core;
+using System.Text.Json;
 
 namespace WorldDesk.Patch;
 
@@ -12,13 +13,15 @@ public sealed class PatchLayer
 {
     /// <summary>
     /// Register the patch script on a WebView2 instance.
-    /// Call once after the CoreWebView2 is ready, before Navigate().
+    /// Returns the script ID so the caller can remove and re-register on
+    /// settings changes (detail level, FPS cap).
+    /// Call once after CoreWebView2 is ready, before Navigate().
     /// </summary>
-    public static Task ApplyAsync(CoreWebView2 wv, PatchOptions? opts = null)
+    public static async Task<string> ApplyAsync(CoreWebView2 wv, PatchOptions? opts = null)
     {
         opts ??= PatchOptions.Default;
         string script = BuildScript(opts);
-        return wv.AddScriptToExecuteOnDocumentCreatedAsync(script);
+        return await wv.AddScriptToExecuteOnDocumentCreatedAsync(script);
     }
 
     /// <summary>
@@ -31,7 +34,6 @@ public sealed class PatchLayer
     {
         var parts = new List<string>();
 
-        // Inject a <style> tag so hide rules beat any inline style the game may set.
         if (opts.HideSelectors is { Length: > 0 })
         {
             string css = string.Join(", ", opts.HideSelectors
@@ -45,7 +47,6 @@ public sealed class PatchLayer
             """);
         }
 
-        // Auto-start: watch for the game's ready body class then click the button.
         if (opts.AutoStartClick != null || opts.AutoStartJs != null)
         {
             if (opts.AutoStartClick != null)
@@ -63,25 +64,52 @@ public sealed class PatchLayer
                 """);
             }
             if (opts.AutoStartJs != null)
-            {
                 parts.Add(opts.AutoStartJs);
-            }
         }
 
         if (parts.Count == 0) return Task.CompletedTask;
         return wv.ExecuteScriptAsync(string.Join("\n", parts));
     }
 
-    static string BuildScript(PatchOptions o)
+    /// <summary>
+    /// Registers a key-remap script on the WebView2 instance (runs at document creation).
+    /// remapTable maps userDomCode → originalDomCode, e.g. "KeyW" → "KeyR".
+    /// Returns the script ID so it can be removed later.
+    /// </summary>
+    public static Task<string> ApplyKeyRemapAsync(CoreWebView2 wv,
+        Dictionary<string, string> remapTable)
+    {
+        string json = JsonSerializer.Serialize(remapTable);
+        string script = $$"""
+            (function(){
+              var remap={{json}};
+              if(!Object.keys(remap).length)return;
+              function patch(e){
+                var target=remap[e.code];
+                if(!target)return;
+                Object.defineProperty(e,'code',{get:function(){return target;},configurable:true});
+                var k=target.startsWith('Key')?target[3]:target;
+                Object.defineProperty(e,'key',{get:function(){return k;},configurable:true});
+              }
+              document.addEventListener('keydown',patch,true);
+              document.addEventListener('keyup',patch,true);
+            })();
+            """;
+        return wv.AddScriptToExecuteOnDocumentCreatedAsync(script);
+    }
+
+    // ── Script builder ────────────────────────────────────────────────────────
+
+    internal static string BuildScript(PatchOptions o)
     {
         var parts = new List<string>();
 
         parts.Add("(function() { 'use strict';");
-        parts.Add("  window.__worlddesk = { version: 1, playMode: false };");
+
+        // worlddesk host object – includes detail so worlds can read it.
+        parts.Add($"  window.__worlddesk = {{ version: 1, playMode: false, detail: '{o.Detail}' }};");
 
         // Fake pointer lock
-        // requestPointerLock() succeeds at once so worlds that call it on
-        // their "Dive in" click work without a real pointer lock.
         if (o.FakePointerLock)
         {
             parts.Add("""
@@ -123,8 +151,6 @@ public sealed class PatchLayer
         }
 
         // Focus guard
-        // Prevents focus() / blur() calls stealing focus from the desktop.
-        // document.hasFocus() returns true (pages use it to gate animations).
         if (o.FocusGuard)
         {
             parts.Add("""
@@ -139,8 +165,6 @@ public sealed class PatchLayer
         }
 
         // Key name fix
-        // Re-derives 'code' from 'keyCode' for A-Z, 0-9, and common keys.
-        // Backup for the Lively bug (key arrives with wrong or empty code).
         if (o.KeyNameFix)
         {
             parts.Add("""
@@ -172,9 +196,7 @@ public sealed class PatchLayer
             """);
         }
 
-        // Auto start
-        // Clicks a CSS selector or runs a JS snippet after the page loads.
-        // Uses window.load + a small delay so the DOM is fully ready.
+        // Auto start (document-creation phase – belt-and-suspenders alongside ApplyPerNavAsync)
         if (o.AutoStartClick != null || o.AutoStartJs != null)
         {
             var js = new System.Text.StringBuilder();
@@ -189,28 +211,40 @@ public sealed class PatchLayer
                 js.AppendLine($"    }}, 800);");
             }
             if (o.AutoStartJs != null)
-            {
                 js.AppendLine($"    {o.AutoStartJs}");
-            }
             js.AppendLine("  });");
             js.AppendLine("})();");
             parts.Add(js.ToString());
         }
 
         // Hide elements
-        // Injects a <style> rule at document-creation time so the selector is
-        // hidden before the page renders and cannot be re-shown by JS that resets
-        // inline styles (which overrides setProperty but not a stylesheet rule).
         if (o.HideSelectors is { Length: > 0 })
         {
             string cssSelectors = string.Join(", ", o.HideSelectors
                 .Select(s => s.Replace("\\", "\\\\").Replace("'", "\\'")));
-            // $$"""...""" : single { } are literal JS/CSS braces; {{cssSelectors}} is C# interpolation.
             parts.Add($$"""
               (function() {
                 var style = document.createElement('style');
                 style.textContent = '{{cssSelectors}} { display: none !important; }';
                 (document.head || document.documentElement).appendChild(style);
+              })();
+            """);
+        }
+
+        // FPS cap: override requestAnimationFrame to skip frames that arrive too fast.
+        // FpsCap == 0 means uncapped – skip injection entirely.
+        if (o.FpsCap > 0)
+        {
+            parts.Add($$"""
+              (function() {
+                var _fps = {{o.FpsCap}}, _iv = 1000 / _fps, _last = -Infinity;
+                var _orig = window.requestAnimationFrame.bind(window);
+                window.requestAnimationFrame = function(cb) {
+                  return _orig(function(ts) {
+                    if (ts - _last >= _iv - 1) { _last = ts; cb(ts); }
+                    else window.requestAnimationFrame(cb);
+                  });
+                };
               })();
             """);
         }
@@ -221,8 +255,8 @@ public sealed class PatchLayer
 }
 
 /// <summary>
-/// Controls which fixes PatchLayer injects.
-/// Build from a world.json patch block via <see cref="PatchOptions.From"/>,
+/// Controls which fixes PatchLayer injects, plus detail level and FPS cap.
+/// Build from a world.json patch block via <see cref="From"/>,
 /// or use <see cref="Default"/> for the all-on defaults.
 /// </summary>
 public sealed record PatchOptions
@@ -234,31 +268,36 @@ public sealed record PatchOptions
 
     /// <summary>CSS selector to click after the page loads (e.g. "#d").</summary>
     public string?   AutoStartClick  { get; init; }
-
     /// <summary>JS snippet to execute after the page loads.</summary>
     public string?   AutoStartJs     { get; init; }
-
-    /// <summary>CSS selectors to hide on load (e.g. ["#f", "#o"]).</summary>
+    /// <summary>CSS selectors to hide on load.</summary>
     public string[]? HideSelectors   { get; init; }
+
+    /// <summary>"low", "medium", or "high" – set on window.__worlddesk.detail.</summary>
+    public string    Detail          { get; init; } = "high";
+    /// <summary>Target FPS for the rAF throttler.  0 = uncapped (no throttler injected).</summary>
+    public int       FpsCap          { get; init; } = 60;
 
     public static readonly PatchOptions Default = new();
 
     /// <summary>
-    /// Build PatchOptions from a world.json patch block.
+    /// Build PatchOptions from a world.json patch block and optional app settings.
     /// Every absent field falls back to its default (all fixes on, no auto-start).
     /// </summary>
-    public static PatchOptions From(Library.WorldPatch? patch)
+    public static PatchOptions From(Library.WorldPatch? patch,
+                                    Library.Settings?   settings = null)
     {
-        if (patch == null) return Default;
         return new PatchOptions
         {
-            FakePointerLock = patch.FakePointerLock ?? true,
-            FakeFullscreen  = patch.FakeFullscreen  ?? true,
-            FocusGuard      = patch.FocusGuard      ?? true,
-            KeyNameFix      = patch.KeyNameFix      ?? true,
-            AutoStartClick  = patch.AutoStart?.Click,
-            AutoStartJs     = patch.AutoStart?.Js,
-            HideSelectors   = patch.Hide,
+            FakePointerLock = patch?.FakePointerLock ?? true,
+            FakeFullscreen  = patch?.FakeFullscreen  ?? true,
+            FocusGuard      = patch?.FocusGuard      ?? true,
+            KeyNameFix      = patch?.KeyNameFix      ?? true,
+            AutoStartClick  = patch?.AutoStart?.Click,
+            AutoStartJs     = patch?.AutoStart?.Js,
+            HideSelectors   = patch?.Hide,
+            Detail          = settings?.Detail.ToString().ToLower() ?? "high",
+            FpsCap          = (int)(settings?.FpsCap ?? Library.FpsCap.Cap60),
         };
     }
 }
