@@ -28,7 +28,7 @@
          WebView2's async init post its continuations back to the UI thread correctly.
          No extra package needed: UseWindowsForms is part of .NET 8 on Windows. -->
     <UseWindowsForms>true</UseWindowsForms>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
   </PropertyGroup>
 
   <!-- Copy worlds to output -->

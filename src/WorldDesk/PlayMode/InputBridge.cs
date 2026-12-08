@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
+using WorldDesk.Library;
 
 namespace WorldDesk.PlayMode;
 
@@ -78,9 +79,9 @@ public sealed class InputBridge : IDisposable
     const int VK_TAB         = 0x09;
     const uint WM_QUIT       = 0x0012;
 
-    // Keys consumed in play mode and forwarded to the world.
-    // Everything NOT in this set passes through to other apps unchanged.
-    static readonly HashSet<uint> GameKeys = new()
+    // Keys forwarded to the world in play mode.
+    // The world's world.json "controls" extends this base set via SetWorldControls().
+    static readonly HashSet<uint> DefaultGameKeys = new()
     {
         0x57, 0x41, 0x53, 0x44,       // W A S D
         0x45, 0x51,                    // E Q  (up / down)
@@ -92,6 +93,9 @@ public sealed class InputBridge : IDisposable
         0x70, 0x71, 0x72, 0x73,       // F1-F4
         0x46, 0x52, 0x47,             // F R G
     };
+
+    // Active set — updated by SetWorldControls(); always a superset of DefaultGameKeys.
+    HashSet<uint> _gameKeys = DefaultGameKeys;
 
     // ── Fields ────────────────────────────────────────────────────────────────
 
@@ -131,6 +135,64 @@ public sealed class InputBridge : IDisposable
     }
 
     public void SetWebView(CoreWebView2 wv) => _webView = wv;
+
+    /// <summary>
+    /// Called when a world is loaded. Builds the forwarding key set from:
+    /// 1. The default WASD/arrow base set.
+    /// 2. Values in world.json "controls" (DOM codes like "KeyR", "ShiftLeft") — these
+    ///    are the keys the world actually listens to.
+    /// 3. User-added "extraCapture" entries (DOM key names like "1", "ArrowLeft").
+    /// Pass null to reset to defaults.
+    /// </summary>
+    public void SetWorldControls(WorldJson? meta)
+    {
+        if (meta == null) { _gameKeys = DefaultGameKeys; return; }
+
+        var keys = new HashSet<uint>(DefaultGameKeys);
+
+        // Controls values are DOM code strings like "KeyR", "ShiftLeft", "Digit1"
+        // If the user has a keyBinding override for an action, use that key instead,
+        // and remove the original default key so only the override works.
+        if (meta.Controls != null)
+        {
+            foreach (var (action, defaultCode) in meta.Controls)
+            {
+                var userCode = meta.KeyBindings?.GetValueOrDefault(action);
+                var code = userCode ?? defaultCode;
+                var vk = DomCodeToVk(code);
+                if (vk.HasValue) keys.Add(vk.Value);
+
+                // If overridden, drop the original default key from the forwarded set.
+                if (userCode != null && !string.Equals(userCode, defaultCode, StringComparison.OrdinalIgnoreCase))
+                {
+                    var origVk = DomCodeToVk(defaultCode);
+                    if (origVk.HasValue) keys.Remove(origVk.Value);
+                }
+            }
+        }
+
+        // ExtraCapture entries are DOM key names like "1", "ArrowLeft", "f"
+        if (meta.ExtraCapture != null)
+        {
+            foreach (var name in meta.ExtraCapture)
+            {
+                var vk = VkCodes.KeyNameToVk(name);
+                if (vk.HasValue) keys.Add(vk.Value);
+            }
+        }
+
+        _gameKeys = keys;
+    }
+
+    /// <summary>Convert a DOM code string (e.g. "KeyR", "ShiftLeft", "Digit1") to a VK code.</summary>
+    static uint? DomCodeToVk(string code)
+    {
+        if (code.StartsWith("Key", StringComparison.OrdinalIgnoreCase) && code.Length == 4)
+            return VkCodes.KeyNameToVk(code[3..].ToLower());   // "KeyR" → "r"
+        if (code.StartsWith("Digit", StringComparison.OrdinalIgnoreCase) && code.Length == 6)
+            return VkCodes.KeyNameToVk(code[5..]);              // "Digit1" → "1"
+        return VkCodes.KeyNameToVk(code);                       // "ArrowLeft", "ShiftLeft", etc.
+    }
 
     // ── Public API ────────────────────────────────────────────────────────────
 
@@ -288,7 +350,7 @@ public sealed class InputBridge : IDisposable
 
         // ── Game-key whitelist ────────────────────────────────────────────────
 
-        if (!GameKeys.Contains(k.vkCode))
+        if (!_gameKeys.Contains(k.vkCode))
             return CallNextHookEx(_kbHook, nCode, wParam, lParam);
 
         // Forward to the world via the UI thread.
