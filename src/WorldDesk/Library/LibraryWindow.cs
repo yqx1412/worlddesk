@@ -36,6 +36,7 @@ public sealed class LibraryWindow : Form
         BackColor        = System.Drawing.Color.FromArgb(13, 13, 20);
         ShowInTaskbar    = true;
         FormBorderStyle  = FormBorderStyle.Sizable;
+        Icon             = WorldDesk.Assets.AppIcon.Create();
     }
 
     /// <summary>Update the highlighted card without reopening the window.</summary>
