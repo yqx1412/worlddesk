@@ -529,6 +529,10 @@ public static class LibraryHtml
                   </div>
                 </div>
                 <div class="note">Live 3D wallpapers behind your desktop icons. Import any WebGL world or use the built-in library.</div>
+                <div class="note" style="margin-top:10px;border-top:1px solid #1a1a28;padding-top:10px;">
+                  <strong style="color:#a5b4fc;">Credits</strong><br>
+                  <span style="color:#64748b;">Abyssal Garden &copy; 2026 Maksymilian Dendura &mdash; <a href="https://opensource.org/licenses/MIT" style="color:#818cf8;text-decoration:none;">MIT License</a></span>
+                </div>
               </section>
             </div>
           </div>
