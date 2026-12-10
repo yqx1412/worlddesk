@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 220" width="400" height="220">
+  <defs>
+    <!-- Sphere gradient: bright highlight top-left -> deep indigo -->
+    <radialGradient id="sphere" cx="38%" cy="32%" r="65%">
+      <stop offset="0%"   stop-color="#818cf8"/>
+      <stop offset="45%"  stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </radialGradient>
+    <!-- Soft glow behind sphere -->
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%"   stop-color="#6366f1" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#6366f1" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="sphereClip">
+      <circle cx="200" cy="96" r="72"/>
+    </clipPath>
+  </defs>
+
+  <!-- Background -->
+  <rect width="400" height="220" fill="#09091a"/>
+
+  <!-- Glow halo -->
+  <ellipse cx="200" cy="96" rx="100" ry="100" fill="url(#glow)"/>
+
+  <!-- Sphere body -->
+  <circle cx="200" cy="96" r="72" fill="url(#sphere)"/>
+
+  <!-- Latitude lines (clipped to sphere) -->
+  <ellipse cx="200" cy="96" rx="72" ry="22"  fill="none" stroke="#a5b4fc" stroke-width="0.9" opacity="0.38" clip-path="url(#sphereClip)"/>
+  <ellipse cx="200" cy="96" rx="72" ry="44"  fill="none" stroke="#a5b4fc" stroke-width="0.9" opacity="0.22" clip-path="url(#sphereClip)"/>
+  <ellipse cx="200" cy="96" rx="72" ry="62"  fill="none" stroke="#a5b4fc" stroke-width="0.9" opacity="0.14" clip-path="url(#sphereClip)"/>
+
+  <!-- Longitude lines (clipped) -->
+  <line x1="200" y1="24"  x2="200" y2="168" stroke="#a5b4fc" stroke-width="0.9" opacity="0.32" clip-path="url(#sphereClip)"/>
+  <line x1="128" y1="96"  x2="272" y2="96"  stroke="#a5b4fc" stroke-width="0.9" opacity="0.32" clip-path="url(#sphereClip)"/>
+  <ellipse cx="200" cy="96" rx="36" ry="72"  fill="none" stroke="#a5b4fc" stroke-width="0.7" opacity="0.18" clip-path="url(#sphereClip)"/>
+  <ellipse cx="200" cy="96" rx="62" ry="72"  fill="none" stroke="#a5b4fc" stroke-width="0.7" opacity="0.12" clip-path="url(#sphereClip)"/>
+
+  <!-- Specular highlight -->
+  <ellipse cx="183" cy="74" rx="22" ry="15" fill="white" opacity="0.10"/>
+  <ellipse cx="179" cy="70" rx="10" ry="7"  fill="white" opacity="0.08"/>
+
+  <!-- Stem from sphere to desk -->
+  <line x1="200" y1="168" x2="200" y2="183" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/>
+
+  <!-- Desk surface -->
+  <line x1="80" y1="183" x2="320" y2="183" stroke="#6366f1" stroke-width="2" stroke-linecap="round" opacity="0.65"/>
+  <!-- Subtle desk shadow/fade -->
+  <line x1="80"  y1="185" x2="320" y2="185" stroke="#6366f1" stroke-width="1"   opacity="0.18"/>
+
+  <!-- Wordmark -->
+  <text
+    x="200" y="207"
+    text-anchor="middle"
+    font-family="'Segoe UI', system-ui, -apple-system, sans-serif"
+    font-size="22"
+    font-weight="800"
+    letter-spacing="0.14em"
+    fill="#c7d2fe">WORLDDESK</text>
+</svg>
