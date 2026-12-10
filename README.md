@@ -8,11 +8,13 @@ Live 3D worlds running behind your desktop icons — like a living wallpaper you
 
 ## Download
 
-**[WorldDesk v1.0.0 → WorldDesk_1.0.0.0_x64.msix](https://github.com/yqx1412/worlddesk/releases/download/v1.0.0/WorldDesk_1.0.0.0_x64.msix)**
+**[WorldDesk v1.0.0 → WorldDesk_Setup_1.0.0.exe](https://github.com/yqx1412/worlddesk/releases/download/v1.0.0/WorldDesk_Setup_1.0.0.exe)**
 
 Requirements: Windows 10 1903 or later (x64) · [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) (pre-installed on Windows 11)
 
-> **Sideload note:** The MSIX is self-signed. Windows will warn you on install. To allow it, go to **Settings → Update & Security → For developers** and enable *Developer Mode*, or trust the certificate when prompted.
+> **SmartScreen note:** Windows may show "unrecognized app" on first run. Click **More info → Run anyway** to proceed. This happens because the installer is not yet code-signed.
+
+Also available: [WorldDesk_1.0.0.0_x64.msix](https://github.com/yqx1412/worlddesk/releases/download/v1.0.0/WorldDesk_1.0.0.0_x64.msix) (requires Developer Mode)
 
 ---
 
