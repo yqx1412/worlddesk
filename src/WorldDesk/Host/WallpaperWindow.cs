@@ -94,6 +94,10 @@ public sealed class WallpaperWindow : Form
                 await PatchLayer.ApplyPerNavAsync(wv, PatchOptions.From(patch, _settings));
             };
 
+            // Security: block pop-ups and deny all permission requests.
+            wv.NewWindowRequested    += (_, e) => e.Handled = true;
+            wv.PermissionRequested   += (_, e) => e.State = CoreWebView2PermissionState.Deny;
+
             wv.Navigate(DetailUrl(_entry));
             _input?.SetWebView(wv);
             _input?.SetWorldControls(_entry.Meta);

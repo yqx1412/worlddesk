@@ -104,7 +104,8 @@ public sealed class MainWindow : Form
 
     void SendWorlds(CoreWebView2 wv)
     {
-        string json = LibraryHtml.BuildWorldData(_library.All, _activeWorldId, _checks);
+        var tmpl = _library.LoadTemplate();
+        string json = LibraryHtml.BuildWorldData(_library.All, _activeWorldId, _checks, tmpl.Count > 0 ? tmpl : null);
         wv.PostWebMessageAsString(json);
     }
 
@@ -175,6 +176,20 @@ public sealed class MainWindow : Form
                 _library.SaveControls(msg.Id, extra);
                 Invoke(() => ControlsSaved?.Invoke(msg.Id,
                     extra.ToDictionary(k => k, k => k)));
+                break;
+
+            case "saveTemplate":
+                // Parse keyBindings directly from raw JSON (same approach as saveBindings).
+                Dictionary<string,string> tmpl;
+                try
+                {
+                    using var tdoc = System.Text.Json.JsonDocument.Parse(raw);
+                    tmpl = tdoc.RootElement.TryGetProperty("keyBindings", out var tEl)
+                        ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string,string>>(tEl.GetRawText()) ?? new()
+                        : new();
+                }
+                catch { tmpl = new(); }
+                _library.SaveTemplate(tmpl);
                 break;
 
             case "saveBindings" when msg.Id != null:
