@@ -18,7 +18,8 @@ public static class LibraryHtml
     public static string BuildWorldData(
         IReadOnlyList<WorldEntry> worlds,
         string? activeId,
-        Dictionary<string, CheckResult>? checks = null)
+        Dictionary<string, CheckResult>? checks = null,
+        Dictionary<string, string>? keyTemplate = null)
     {
         var items = worlds.Select(w =>
         {
@@ -39,7 +40,7 @@ public static class LibraryHtml
                 hasFolder    = w.FolderPath != null,
             };        }).ToArray();
 
-        return JsonSerializer.Serialize(new { type = "init", worlds = items, activeId });
+        return JsonSerializer.Serialize(new { type = "init", worlds = items, activeId, keyTemplate });
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -208,7 +209,7 @@ public static class LibraryHtml
         <div class="grid" id="grid"></div>
 
         <script>
-        var worlds=[], activeId=null, tab='l';
+        var worlds=[], activeId=null, tab='l', keyTemplate={};
 
         function post(action,extra){
           window.chrome.webview.postMessage(JSON.stringify(Object.assign({action:action},extra||{})));
@@ -368,6 +369,7 @@ public static class LibraryHtml
         .kb-btn:hover{border-color:#6366f1;background:#1e1e38;}
         .kb-btn.capturing{border-color:#a855f7;background:#1a0a2e;color:#f0abfc;animation:kbp 1s infinite;}
         .kb-btn.modified{border-color:#3b82f6;color:#93c5fd;}
+        .kb-btn.tpl{border-color:#10b981;color:#6ee7b7;}
         @keyframes kbp{0%,100%{border-color:#a855f7;}50%{border-color:#7c3aed;}}
         .modal-foot{padding:10px 18px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #2a2a40;}
         .btn-reset-all{background:none;border:1px solid #2a2a40;color:#475569;font:inherit;font-size:11px;padding:5px 10px;border-radius:5px;cursor:pointer;}.btn-reset-all:hover{border-color:#ef4444;color:#ef4444;}
@@ -508,7 +510,7 @@ public static class LibraryHtml
         }
         window.chrome.webview.addEventListener('message',function(ev){
           var m=JSON.parse(ev.data);
-          if(m.type==='init'){worlds=m.worlds;activeId=m.activeId;render();}
+          if(m.type==='init'){worlds=m.worlds;activeId=m.activeId;keyTemplate=m.keyTemplate||{};render();}
           else if(m.type==='showView'){showView(m.view);}else if(m.type==='settings'){
             document.getElementById('chkFs').checked=m.autoPauseFullScreen;
             document.getElementById('chkLock').checked=m.autoPauseLocked;
@@ -533,6 +535,8 @@ public static class LibraryHtml
             <div class="modal-foot">
               <button class="btn-reset-all" onclick="resetAllKeys()">Reset All</button>
               <div style="display:flex;gap:8px;">
+                <button class="btn btn-g" onclick="saveAsTemplate()" title="Apply these keys to all new worlds">Set as default</button>
+                <button class="btn btn-g" onclick="loadTemplate()" title="Fill with saved default keys">Load default</button>
                 <button class="btn btn-g" onclick="closeKeys()">Cancel</button>
                 <button class="btn btn-p" id="btnSaveKeys" onclick="saveKeys()">Save</button>
               </div>
@@ -592,8 +596,11 @@ public static class LibraryHtml
           var row=document.createElement('div');row.className='kb-row';
           row.dataset.action=action;
           var label=document.createElement('span');label.className='kb-action';label.textContent=actionLabel(action);
-          var btn=document.createElement('button');btn.className='kb-btn'+(isModified?' modified':'');
+          var fromTpl=isModified&&keyTemplate[action]&&keyTemplate[action]===currentCode;
+          var btn=document.createElement('button');
+          btn.className='kb-btn'+(isModified?(fromTpl?' tpl':' modified'):'');
           btn.textContent=codeLabel(currentCode);
+          if(fromTpl)btn.title='From default template';
           btn.dataset.code=currentCode;
           btn.dataset.default=defaultCode;
           btn.addEventListener('click',function(ev){ev.stopPropagation();_startCap(btn);});
@@ -622,7 +629,9 @@ public static class LibraryHtml
           _cap.dataset.code=code;
           _cap.textContent=codeLabel(code);
           var isModified=code!==_cap.dataset.default;
-          _cap.classList.toggle('modified',isModified);
+          var fromTpl=isModified&&keysWorldId&&keyTemplate[_cap.closest('.kb-row')?.dataset.action]===code;
+          _cap.classList.toggle('modified',isModified&&!fromTpl);
+          _cap.classList.toggle('tpl',!!fromTpl);
           _cap.classList.remove('capturing');_cap=null;
         },true);
         document.addEventListener('mousedown',function(ev){
@@ -634,6 +643,41 @@ public static class LibraryHtml
             btn.dataset.code=def;btn.textContent=codeLabel(def);btn.classList.remove('modified','capturing');
           });
           if(_cap)_cap=null;
+        }
+        function saveAsTemplate(){
+          var bindings={};
+          document.getElementById('krows').querySelectorAll('.kb-row').forEach(function(row){
+            var action=row.dataset.action;
+            var btn=row.querySelector('.kb-btn');
+            if(btn&&btn.dataset.code)bindings[action]=btn.dataset.code;
+          });
+          post('saveTemplate',{keyBindings:bindings});
+          keyTemplate=bindings;
+          // Refresh tpl class on buttons
+          document.getElementById('krows').querySelectorAll('.kb-row').forEach(function(row){
+            var action=row.dataset.action,btn=row.querySelector('.kb-btn');
+            if(!btn)return;
+            var isMod=btn.dataset.code!==btn.dataset.default;
+            var fromTpl=isMod&&keyTemplate[action]&&keyTemplate[action]===btn.dataset.code;
+            btn.classList.toggle('modified',isMod&&!fromTpl);btn.classList.toggle('tpl',!!fromTpl);
+          });
+          var b=document.getElementById('btnSaveKeys');
+          var prev=b.textContent;b.textContent='Default saved ✓';b.style.background='#166534';
+          setTimeout(function(){b.textContent=prev;b.style.background='';},1500);
+        }
+        function loadTemplate(){
+          if(!Object.keys(keyTemplate).length)return;
+          document.getElementById('krows').querySelectorAll('.kb-row').forEach(function(row){
+            var action=row.dataset.action;
+            var btn=row.querySelector('.kb-btn');
+            if(!btn||!keyTemplate[action])return;
+            var code=keyTemplate[action];
+            btn.dataset.code=code;
+            btn.textContent=codeLabel(code);
+            var isMod=code!==btn.dataset.default;
+            btn.classList.toggle('modified',isMod&&keyTemplate[action]!==code);
+            btn.classList.toggle('tpl',isMod);  // green = from template
+          });
         }
         function saveKeys(){
           var bindings={};

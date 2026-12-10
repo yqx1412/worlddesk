@@ -12,8 +12,9 @@ public sealed class WorldLibrary
 
     static readonly string DataRoot   = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WorldDesk");
-    static readonly string ImportRoot = Path.Combine(DataRoot, "worlds");
-    static readonly string IndexPath  = Path.Combine(DataRoot, "worlds.json");
+    static readonly string ImportRoot  = Path.Combine(DataRoot, "worlds");
+    static readonly string IndexPath   = Path.Combine(DataRoot, "worlds.json");
+    static readonly string TemplatePath = Path.Combine(DataRoot, "keyTemplate.json");
 
     static readonly JsonSerializerOptions JsonOpts =
         new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
@@ -81,6 +82,7 @@ public sealed class WorldLibrary
         CopyDirectory(sourceFolderPath, dest);
         WorldEntry entry = WorldLoader.FromFolder(dest, WorldSource.ImportedFolder, id);
         _entries.Add(entry);
+        ApplyTemplateIfNew(entry);
         SaveIndex();
         return entry;
     }
@@ -97,6 +99,7 @@ public sealed class WorldLibrary
         string destHtml = Path.Combine(dest, Path.GetFileName(htmlFilePath));
         WorldEntry entry = WorldLoader.FromHtmlFile(destHtml, WorldSource.ImportedFolder, id);
         _entries.Add(entry);
+        ApplyTemplateIfNew(entry);
         SaveIndex();
         return entry;
     }
@@ -109,6 +112,7 @@ public sealed class WorldLibrary
         string id    = ShortGuid();
         WorldEntry entry = WorldLoader.FromUrl(url, id, name);
         _entries.Add(entry);
+        ApplyTemplateIfNew(entry);
         SaveIndex();
         return entry;
     }
@@ -254,6 +258,54 @@ public sealed class WorldLibrary
         };
 
         return entry.FolderPath;
+    }
+
+    // ── Key template ─────────────────────────────────────────────────────────
+
+    /// <summary>Load the global key-binding template (action → DOM code).</summary>
+    public Dictionary<string, string> LoadTemplate()
+    {
+        try
+        {
+            if (File.Exists(TemplatePath))
+                return JsonSerializer.Deserialize<Dictionary<string, string>>(
+                    File.ReadAllText(TemplatePath), JsonOpts) ?? new();
+        }
+        catch { }
+        return new();
+    }
+
+    /// <summary>Save the global key-binding template.</summary>
+    public void SaveTemplate(Dictionary<string, string> template)
+    {
+        Directory.CreateDirectory(DataRoot);
+        File.WriteAllText(TemplatePath, JsonSerializer.Serialize(template, JsonOpts));
+    }
+
+    /// <summary>
+    /// Apply the template to an entry that has no per-world keyBindings yet.
+    /// Only actions present in BOTH the world's controls and the template are affected.
+    /// Never overwrites an entry that already has explicit keyBindings.
+    /// </summary>
+    void ApplyTemplateIfNew(WorldEntry entry)
+    {
+        if (entry.Meta?.Controls == null) return;
+        if (entry.Meta.KeyBindings != null) return;   // per-world binding wins
+
+        var template = LoadTemplate();
+        if (template.Count == 0) return;
+
+        // Build overrides: only for actions the world actually has.
+        var bindings = new Dictionary<string, string>();
+        foreach (var (action, _) in entry.Meta.Controls)
+        {
+            if (template.TryGetValue(action, out var key))
+                bindings[action] = key;
+        }
+        if (bindings.Count == 0) return;
+
+        // Persist and update in-memory meta.
+        SaveKeyBindings(entry.Id, bindings);
     }
 
     static string ShortGuid() => Guid.NewGuid().ToString("N")[..8];
