@@ -1,5 +1,9 @@
 # WorldDesk
 
+[![GitHub Stars](https://img.shields.io/github/stars/yqx1412/worlddesk?style=flat&logo=github&label=Stars&color=6366f1)](https://github.com/yqx1412/worlddesk/stargazers)
+[![GitHub Release](https://img.shields.io/github/v/release/yqx1412/worlddesk?style=flat&label=Download&color=4f46e5)](https://github.com/yqx1412/worlddesk/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-818cf8.svg?style=flat)](LICENSE)
+
 Live 3D worlds running behind your desktop icons — like a living wallpaper you can walk into.
 
 ![WorldDesk logo](src/Branding/logo-splash.svg)
@@ -37,7 +41,6 @@ Also available: [WorldDesk_1.0.0.0_x64.msix](https://github.com/yqx1412/worlddes
 | World | Type |
 |---|---|
 | **Abyssal Garden** | WebGPU ocean scene (requires a real GPU) |
-| **TestWorld** | Minimal canvas world for testing key bindings |
 
 Import any HTML file or folder as a custom world via **Library → + Import**.
 
