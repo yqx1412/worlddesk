@@ -318,8 +318,8 @@ public static class LibraryHtml
         *,*::before,*::after{box-sizing:border-box;}html,body{height:100%;margin:0;}
         body{font-family:'Segoe UI',system-ui,sans-serif;font-size:14px;background:#0d0d14;color:#e2e8f0;display:flex;height:100vh;overflow:hidden;-webkit-user-select:none;user-select:none;}
         nav{width:176px;flex-shrink:0;background:#0a0a10;border-right:1px solid #1a1a28;display:flex;flex-direction:column;padding:14px 0;gap:2px;}
-        .logo{font-size:15px;font-weight:700;color:#c7d2fe;padding:0 14px 16px;letter-spacing:-.02em;}
-        .logo span{opacity:.45;font-weight:400;}
+        .logo{padding:4px 14px 16px;display:block;line-height:0;}
+        .logo svg{width:148px;height:auto;display:block;}
         .nav-btn{display:flex;align-items:center;gap:10px;padding:8px 14px;cursor:pointer;color:#64748b;font-size:13px;transition:all .12s;background:none;border:none;font-family:inherit;width:100%;text-align:left;}
         .nav-btn:hover{background:#13131f;color:#c7d2fe;}
         .nav-btn.on{background:#1a1a30;color:#a5b4fc;font-weight:500;}
@@ -395,7 +395,7 @@ public static class LibraryHtml
         .htbl td.key{font-family:monospace;font-size:12px;color:#a5b4fc;white-space:nowrap;width:140px;padding-right:12px;}
         </style></head><body>
         <nav>
-          <div class="logo">&#127758; World<span>Desk</span></div>
+          <div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48"><defs><radialGradient id="hsg" cx="38%" cy="32%" r="65%"><stop offset="0%" stop-color="#818cf8"/><stop offset="45%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#1e1b4b"/></radialGradient><clipPath id="hsc"><circle cx="24" cy="24" r="18"/></clipPath></defs><circle cx="24" cy="24" r="18" fill="url(#hsg)"/><ellipse cx="24" cy="24" rx="18" ry="5.5" fill="none" stroke="#a5b4fc" stroke-width=".7" opacity=".40" clip-path="url(#hsc)"/><ellipse cx="24" cy="24" rx="18" ry="11" fill="none" stroke="#a5b4fc" stroke-width=".7" opacity=".24" clip-path="url(#hsc)"/><line x1="24" y1="6" x2="24" y2="42" stroke="#a5b4fc" stroke-width=".7" opacity=".33" clip-path="url(#hsc)"/><line x1="6" y1="24" x2="42" y2="24" stroke="#a5b4fc" stroke-width=".7" opacity=".33" clip-path="url(#hsc)"/><ellipse cx="19" cy="18" rx="6" ry="4" fill="white" opacity=".12"/><text x="52" y="20" font-family="'Segoe UI',system-ui,sans-serif" font-size="17" font-weight="800" letter-spacing="-.01em" fill="#e2e8f0">World</text><text x="52" y="39" font-family="'Segoe UI',system-ui,sans-serif" font-size="17" font-weight="800" letter-spacing="-.01em" fill="#818cf8">Desk</text></svg></div>
           <button class="nav-btn on" id="nl" onclick="showView('library')"><span class="ic">&#127760;</span>Library</button>
           <button class="nav-btn" id="ns" onclick="showView('settings')"><span class="ic">&#9881;&#65039;</span>Settings</button>
           <button class="nav-btn" id="na" onclick="showView('about')"><span class="ic">&#10067;</span>Help</button>
