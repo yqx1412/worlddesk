@@ -88,10 +88,34 @@ public sealed class WallpaperWindow : Form
             _remapScriptId = await PatchLayer.ApplyKeyRemapAsync(
                 wv, BuildRemapTable(_entry.Meta));
 
-            // Per-navigation: world-specific hide + auto-start.
+            // Per-navigation: world-specific hide + auto-start; friendly error on URL worlds that fail offline.
             wv.NavigationCompleted += async (_, args) =>
             {
-                if (!args.IsSuccess || _entry.Meta?.Patch is not { } patch) return;
+                if (!args.IsSuccess)
+                {
+                    if (_entry.Source == WorldSource.ImportedUrl)
+                    {
+                        string name = System.Net.WebUtility.HtmlEncode(_entry.Name ?? _entry.NavigateUrl);
+                        string url  = System.Net.WebUtility.HtmlEncode(_entry.NavigateUrl);
+                        await wv.ExecuteScriptAsync("void 0"); // ensure page is ready
+                        wv.NavigateToString($@"<!DOCTYPE html><html><head><meta charset='utf-8'>
+<style>body{{margin:0;display:flex;align-items:center;justify-content:center;height:100vh;
+background:#09091a;font-family:system-ui,sans-serif;color:#cbd5e1;text-align:center;}}
+.box{{max-width:380px;}}.ico{{font-size:48px;margin-bottom:16px;opacity:.6;}}
+h2{{font-size:18px;font-weight:700;color:#e2e8f0;margin:0 0 8px;}}
+p{{font-size:13px;color:#64748b;line-height:1.6;margin:0 0 12px;}}
+code{{background:#1a1a30;padding:2px 7px;border-radius:4px;font-size:11px;color:#818cf8;word-break:break-all;}}</style>
+</head><body><div class='box'>
+<div class='ico'>🌐</div>
+<h2>{name}</h2>
+<p>This world loads from the internet and needs a connection to run.</p>
+<p>Check your network, then switch to another world and back to retry.</p>
+<code>{url}</code>
+</div></body></html>");
+                    }
+                    return;
+                }
+                if (_entry.Meta?.Patch is not { } patch) return;
                 await PatchLayer.ApplyPerNavAsync(wv, PatchOptions.From(patch, _settings));
             };
 
