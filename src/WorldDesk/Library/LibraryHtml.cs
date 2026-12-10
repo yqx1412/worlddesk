@@ -389,11 +389,16 @@ public static class LibraryHtml
         .chip:hover:not(.on){border-color:#3a3a58;color:#c8c8e8;}
         .note{font-size:11px;color:#555570;margin-top:6px;}
         .sfooter{padding:12px 24px;border-top:1px solid #1a1a28;display:flex;justify-content:flex-end;flex-shrink:0;}
+        .htbl{width:100%;border-collapse:collapse;font-size:13px;}
+        .htbl tr{border-bottom:1px solid #15151f;}
+        .htbl td{padding:7px 4px;color:#cbd5e1;vertical-align:top;}
+        .htbl td.key{font-family:monospace;font-size:12px;color:#a5b4fc;white-space:nowrap;width:140px;padding-right:12px;}
         </style></head><body>
         <nav>
           <div class="logo">&#127758; World<span>Desk</span></div>
           <button class="nav-btn on" id="nl" onclick="showView('library')"><span class="ic">&#127760;</span>Library</button>
           <button class="nav-btn" id="ns" onclick="showView('settings')"><span class="ic">&#9881;&#65039;</span>Settings</button>
+          <button class="nav-btn" id="na" onclick="showView('about')"><span class="ic">&#10067;</span>Help</button>
         </nav>
         <main>
           <div class="view on" id="v-library">
@@ -460,12 +465,68 @@ public static class LibraryHtml
               <button class="btn btn-p" onclick="saveSettings()">Save</button>
             </div>
           </div>
+          <div class="view" id="v-about">
+            <div class="toolbar"><h2>Help &amp; About</h2></div>
+            <div class="sbody" style="overflow-y:auto;">
+              <section>
+                <h3>&#127918; Play mode</h3>
+                <table class="htbl">
+                  <tr><td class="key">Ctrl+Alt+P</td><td>Enter / exit play mode</td></tr>
+                  <tr><td class="key">Esc</td><td>Exit play mode</td></tr>
+                </table>
+              </section>
+              <section>
+                <h3>&#127918; Controls in play mode</h3>
+                <table class="htbl">
+                  <tr><td class="key">W A S D</td><td>Move forward / left / back / right <span style="color:#555570">(default)</span></td></tr>
+                  <tr><td class="key">E / Q</td><td>Move up / down <span style="color:#555570">(default)</span></td></tr>
+                  <tr><td class="key">Shift</td><td>Move fast <span style="color:#555570">(default)</span></td></tr>
+                  <tr><td class="key">Mouse</td><td>Look around</td></tr>
+                  <tr><td class="key">1 – 5</td><td>Switch scene (world-defined)</td></tr>
+                </table>
+                <div class="note">These are the default keys. Each world can define its own — configure them with the &#9000; button on the world card.</div>
+              </section>
+              <section>
+                <h3>&#9000; Key bindings</h3>
+                <table class="htbl">
+                  <tr><td class="key">Click key</td><td>Enter capture mode</td></tr>
+                  <tr><td class="key">Press a key</td><td>Assign it to that action</td></tr>
+                  <tr><td class="key">Esc</td><td>Cancel capture</td></tr>
+                  <tr><td class="key">Reset All</td><td>Restore world defaults</td></tr>
+                  <tr><td class="key">Set as default</td><td>Save as template for new worlds</td></tr>
+                  <tr><td class="key">Load default</td><td>Fill from your saved template</td></tr>
+                </table>
+              </section>
+              <section>
+                <h3>&#9881; Settings</h3>
+                <table class="htbl">
+                  <tr><td class="key">Detail</td><td>Rendering quality (Low / Medium / High / Ultra)</td></tr>
+                  <tr><td class="key">FPS cap</td><td>Max frames per second</td></tr>
+                  <tr><td class="key">Mouse sensitivity</td><td>Global default; override per world in &#9000;</td></tr>
+                  <tr><td class="key">Full-screen app</td><td>Pause wallpaper when a full-screen app runs</td></tr>
+                  <tr><td class="key">Screen locked</td><td>Pause wallpaper when the screen is locked</td></tr>
+                  <tr><td class="key">Start with Windows</td><td>Launch WorldDesk at login</td></tr>
+                </table>
+              </section>
+              <section>
+                <h3>&#127758; About</h3>
+                <div style="display:flex;align-items:center;gap:14px;padding:6px 0 10px;">
+                  <span style="font-size:36px;">&#127758;</span>
+                  <div>
+                    <div style="font-size:16px;font-weight:700;color:#e2e8f0;">WorldDesk</div>
+                    <div style="font-size:12px;color:#64748b;margin-top:2px;">Version 1.0.0</div>
+                  </div>
+                </div>
+                <div class="note">Live 3D wallpapers behind your desktop icons. Import any WebGL world or use the built-in library.</div>
+              </section>
+            </div>
+          </div>
         </main>
         <script>
         var worlds=[],activeId=null,libFilter='builtin';
         function post(a,x){window.chrome.webview.postMessage(JSON.stringify(Object.assign({action:a},x||{})));}
         function showView(v){
-          ['library','settings'].forEach(function(n){
+          ['library','settings','about'].forEach(function(n){
             document.getElementById('v-'+n).classList.toggle('on',n===v);
             document.getElementById('n'+n[0]).classList.toggle('on',n===v);
           });
