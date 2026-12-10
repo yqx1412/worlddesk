@@ -18,6 +18,8 @@ Requirements: Windows 10 1903 or later (x64) · [WebView2 Runtime](https://devel
 
 > **SmartScreen note:** Windows may show "unrecognized app" on first run. Click **More info → Run anyway** to proceed. This happens because the installer is not yet code-signed.
 
+> **Install tip:** Right-click the installer and choose **Run as administrator** to avoid an "Access is denied" error when creating shortcuts.
+
 Also available: [WorldDesk_1.0.0.0_x64.msix](https://github.com/yqx1412/worlddesk/releases/download/v1.0.0/WorldDesk_1.0.0.0_x64.msix) (requires Developer Mode)
 
 ---
