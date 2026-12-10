@@ -46,6 +46,7 @@ public sealed class WallpaperWindow : Form
         WallpaperHost.Attach(Handle);
 
         _input    = new InputBridge(Handle);
+        _input.SetRawMouseScale(_settings.MouseSensitivity);
         _playMode = new PlayModeController(Handle, OnPlayModeChanged);
         _input.OnExitRequested = () => _playMode?.ExitPlayMode();
         _input.OnRestoreFocus  = () => _playMode?.RestoreFocus();
@@ -101,6 +102,7 @@ public sealed class WallpaperWindow : Form
             wv.Navigate(DetailUrl(_entry));
             _input?.SetWebView(wv);
             _input?.SetWorldControls(_entry.Meta);
+            ApplySensitivity(_entry.Meta?.Sensitivity);
 
             // Re-apply Z-order now that WebView2 is running — the compositor
             // occasionally re-orders Progman children during controller creation.
@@ -127,6 +129,8 @@ public sealed class WallpaperWindow : Form
     {
         _entry = entry;
         _input?.SetWorldControls(entry.Meta);
+        // Apply per-world sensitivity if set, else global setting.
+        ApplySensitivity(entry.Meta?.Sensitivity);
         if (_controller?.CoreWebView2 is not { } wv) return;
 
         // Update remap script for the new world.
@@ -146,6 +150,7 @@ public sealed class WallpaperWindow : Form
         bool visualChanged = newSettings.Detail != _settings.Detail
                           || newSettings.FpsCap != _settings.FpsCap;
         _settings = newSettings;
+        _input?.SetRawMouseScale(newSettings.MouseSensitivity);
 
         if (_controller?.CoreWebView2 is not { } wv) return;
 
@@ -165,6 +170,21 @@ public sealed class WallpaperWindow : Form
 
     /// <summary>Toggle play mode on/off.</summary>
     public void TogglePlayMode() => _playMode?.Toggle();
+
+    /// <summary>Apply a sensitivity value immediately (from per-world save or global settings).</summary>
+    public void SetSensitivity(float s) => _input?.SetSensitivity(s);
+
+    /// <summary>Apply a raw mouse scale directly (per-world value like 0.005).</summary>
+    public void SetRawSensitivity(float v) => _input?.SetRawMouseScale(v);
+
+    /// <summary>Apply per-world raw scale if set, else fall back to the global multiplier.</summary>
+    void ApplySensitivity(float? perWorldRaw)
+    {
+        if (perWorldRaw.HasValue)
+            _input?.SetRawMouseScale(perWorldRaw.Value);
+        else
+            _input?.SetRawMouseScale(_settings.MouseSensitivity);
+    }
 
     /// <summary>Apply new key-binding overrides after the user edits them in the UI.</summary>
     public async void SetKeyBindings(WorldJson updatedMeta)

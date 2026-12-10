@@ -118,8 +118,8 @@ public sealed class InputBridge : IDisposable
     int     _physCenterX, _physCenterY;
     bool    _skipNextMouseMove;
     int     _virtualX, _virtualY;
-    bool             _ctrlHeld;              // manual tracking — GetAsyncKeyState unreliable in LL callback
-    const float MouseScale = 0.005f;
+    bool  _ctrlHeld;              // manual tracking — GetAsyncKeyState unreliable in LL callback
+    float _mouseScale = 0.005f;  // base 0.005 × sensitivity multiplier
 
     public Action? OnExitRequested;
     public Action? OnRestoreFocus;    // called from hook thread while still handling key event
@@ -135,6 +135,14 @@ public sealed class InputBridge : IDisposable
     }
 
     public void SetWebView(CoreWebView2 wv) => _webView = wv;
+
+    /// <summary>Apply a sensitivity multiplier (1.0 = default). Thread-safe.</summary>
+    public void SetSensitivity(float s) =>
+        _mouseScale = 0.005f * Math.Clamp(s, 0.1f, 5.0f);
+
+    /// <summary>Set the raw mouse scale directly (e.g. 0.005 = default). Thread-safe.</summary>
+    public void SetRawMouseScale(float v) =>
+        _mouseScale = Math.Clamp(v, 0.0001f, 0.020f);
 
     /// <summary>
     /// Called when a world is loaded. Builds the forwarding key set from:
@@ -283,8 +291,8 @@ public sealed class InputBridge : IDisposable
 
     void DispatchMouse(int dx, int dy)
     {
-        float fx = dx * MouseScale;
-        float fy = dy * MouseScale;
+        float fx = dx * _mouseScale;
+        float fy = dy * _mouseScale;
         _virtualX += (int)fx;
         _virtualY += (int)fy;
 

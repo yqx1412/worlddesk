@@ -14,7 +14,7 @@ public sealed class WorldLibrary
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WorldDesk");
     static readonly string ImportRoot  = Path.Combine(DataRoot, "worlds");
     static readonly string IndexPath   = Path.Combine(DataRoot, "worlds.json");
-    static readonly string TemplatePath = Path.Combine(DataRoot, "keyTemplate.json");
+    static readonly string TemplatePath     = Path.Combine(DataRoot, "keyTemplate.json");
 
     static readonly JsonSerializerOptions JsonOpts =
         new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
@@ -209,13 +209,17 @@ public sealed class WorldLibrary
     /// <summary>Saves the user's key-binding overrides (action → DOM code) to world.json.</summary>
     public string? SaveKeyBindings(string id, Dictionary<string, string> keyBindings)
     {
+        return SaveKeyBindingsAndSensitivity(id, keyBindings, null, applySensitivity: false);
+    }
+
+    public string? SaveKeyBindingsAndSensitivity(
+        string id, Dictionary<string, string> keyBindings,
+        float? sensitivity, bool applySensitivity)
+    {
         WorldEntry? entry = _entries.FirstOrDefault(e => e.Id == id);
         if (entry?.FolderPath == null) return null;
 
         string jsonPath = Path.Combine(entry.FolderPath, "world.json");
-        // Read for fields we don't own (name, author, patch, etc.),
-        // but use the in-memory Meta for controls/extraCapture so a corrupt
-        // on-disk copy never overwrites the authoritative loaded data.
         WorldJson disk;
         try   { disk = File.Exists(jsonPath)
                     ? (JsonSerializer.Deserialize<WorldJson>(File.ReadAllText(jsonPath), JsonOpts) ?? new WorldJson())
@@ -223,6 +227,8 @@ public sealed class WorldLibrary
         catch { disk = new WorldJson(); }
 
         var meta = entry.Meta ?? disk;
+        // Keep existing sensitivity unless we're explicitly updating it.
+        float? newSens = applySensitivity ? sensitivity : meta.Sensitivity ?? disk.Sensitivity;
         var merged = new
         {
             name         = meta.Name         ?? disk.Name,
@@ -232,15 +238,15 @@ public sealed class WorldLibrary
             source       = meta.Source       ?? disk.Source,
             entry        = meta.Entry        ?? disk.Entry,
             needs        = meta.Needs        ?? disk.Needs,
-            controls     = meta.Controls     ?? disk.Controls,   // authoritative from memory
+            controls     = meta.Controls     ?? disk.Controls,
             extraCapture = meta.ExtraCapture ?? disk.ExtraCapture,
             keyBindings  = keyBindings.Count > 0 ? keyBindings : null,
+            sensitivity  = newSens,
             patch        = meta.Patch        ?? disk.Patch,
             detail       = meta.Detail       ?? disk.Detail,
         };
         File.WriteAllText(jsonPath, JsonSerializer.Serialize(merged, JsonOpts));
 
-        // Keep the in-memory entry current so SwitchTo() picks up the new bindings.
         entry.Meta = new WorldJson
         {
             Name         = meta.Name,
@@ -253,6 +259,7 @@ public sealed class WorldLibrary
             Controls     = meta.Controls,
             ExtraCapture = meta.ExtraCapture,
             KeyBindings  = keyBindings.Count > 0 ? keyBindings : null,
+            Sensitivity  = newSens,
             Patch        = meta.Patch,
             Detail       = meta.Detail,
         };
@@ -263,23 +270,47 @@ public sealed class WorldLibrary
     // ── Key template ─────────────────────────────────────────────────────────
 
     /// <summary>Load the global key-binding template (action → DOM code).</summary>
-    public Dictionary<string, string> LoadTemplate()
+    public Dictionary<string, string> LoadTemplate() => LoadFullTemplate().KeyBindings;
+
+    public float? LoadTemplateSensitivity() => LoadFullTemplate().Sensitivity;
+
+    public record KeyTemplate(
+        Dictionary<string, string> KeyBindings,
+        float? Sensitivity = null);
+
+    internal KeyTemplate LoadFullTemplate()
     {
         try
         {
             if (File.Exists(TemplatePath))
-                return JsonSerializer.Deserialize<Dictionary<string, string>>(
-                    File.ReadAllText(TemplatePath), JsonOpts) ?? new();
+            {
+                var raw = File.ReadAllText(TemplatePath);
+                // New format: { "keyBindings": {...}, "sensitivity": 0.005 }
+                using var doc = System.Text.Json.JsonDocument.Parse(raw);
+                if (doc.RootElement.TryGetProperty("keyBindings", out var kbEl))
+                {
+                    var kb = JsonSerializer.Deserialize<Dictionary<string, string>>(kbEl.GetRawText(), JsonOpts) ?? new();
+                    float? sens = null;
+                    if (doc.RootElement.TryGetProperty("sensitivity", out var sEl)
+                        && sEl.ValueKind == System.Text.Json.JsonValueKind.Number)
+                        sens = sEl.GetSingle();
+                    return new KeyTemplate(kb, sens);
+                }
+                // Legacy format: plain dictionary
+                var legacy = JsonSerializer.Deserialize<Dictionary<string, string>>(raw, JsonOpts) ?? new();
+                return new KeyTemplate(legacy);
+            }
         }
         catch { }
-        return new();
+        return new KeyTemplate(new());
     }
 
-    /// <summary>Save the global key-binding template.</summary>
-    public void SaveTemplate(Dictionary<string, string> template)
+    /// <summary>Save the global key-binding template with optional sensitivity.</summary>
+    public void SaveTemplate(Dictionary<string, string> template, float? sensitivity = null)
     {
         Directory.CreateDirectory(DataRoot);
-        File.WriteAllText(TemplatePath, JsonSerializer.Serialize(template, JsonOpts));
+        var obj = new { keyBindings = template, sensitivity };
+        File.WriteAllText(TemplatePath, JsonSerializer.Serialize(obj, JsonOpts));
     }
 
     /// <summary>

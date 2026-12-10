@@ -30,6 +30,10 @@ public sealed class Settings
     public bool AutoPauseFullScreen { get; set; } = true;
     public bool AutoPauseLocked     { get; set; } = true;
 
+    // ── Play mode ────────────────────────────────────────────────────────────
+    /// <summary>Mouse look sensitivity in play mode. Raw scale value: 0.006 = default (display 3 on 1-10 scale).</summary>
+    public float MouseSensitivity { get; set; } = 0.006f;
+
     // ── System ───────────────────────────────────────────────────────────────
     public bool   StartWithWindows { get; set; } = false;
     public string Hotkey           { get; set; } = "Ctrl+Alt+P";

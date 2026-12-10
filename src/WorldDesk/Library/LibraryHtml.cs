@@ -19,7 +19,8 @@ public static class LibraryHtml
         IReadOnlyList<WorldEntry> worlds,
         string? activeId,
         Dictionary<string, CheckResult>? checks = null,
-        Dictionary<string, string>? keyTemplate = null)
+        Dictionary<string, string>? keyTemplate = null,
+        float? keyTemplateSensitivity = null)
     {
         var items = worlds.Select(w =>
         {
@@ -37,13 +38,14 @@ public static class LibraryHtml
                 controls     = w.Meta?.Controls,
                 extraCapture = w.Meta?.ExtraCapture,
                 keyBindings  = w.Meta?.KeyBindings,
+                sensitivity  = w.Meta?.Sensitivity,
                 hasFolder    = w.FolderPath != null,
             };        }).ToArray();
 
-        return JsonSerializer.Serialize(new { type = "init", worlds = items, activeId, keyTemplate });
+        return JsonSerializer.Serialize(new { type = "init", worlds = items, activeId, keyTemplate, keyTemplateSensitivity });
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
+    // -- Helpers ---------------------------------------------------------------
 
     static string? ThumbDataUri(WorldEntry e)
     {
@@ -58,7 +60,7 @@ public static class LibraryHtml
         catch { return null; }
     }
 
-    // ── HTML ──────────────────────────────────────────────────────────────────
+    // -- HTML ------------------------------------------------------------------
     // Single-file SPA served from NavigateToString (about:blank origin).
     // Uses PostWebMessageAsString to receive world data from C#.
 
@@ -209,7 +211,7 @@ public static class LibraryHtml
         <div class="grid" id="grid"></div>
 
         <script>
-        var worlds=[], activeId=null, tab='l', keyTemplate={};
+        var worlds=[], activeId=null, tab='l', keyTemplate={}, keyTemplateSensitivity=null;
 
         function post(action,extra){
           window.chrome.webview.postMessage(JSON.stringify(Object.assign({action:action},extra||{})));
@@ -439,9 +441,19 @@ public static class LibraryHtml
                 </div>
               </section>
               <section>
+                <h3>Mouse sensitivity</h3>
+                <div class="chips">
+                  <div class="chip" data-g="sens" data-v="0.002">Slow</div>
+                  <div class="chip on" data-g="sens" data-v="0.006">Normal</div>
+                  <div class="chip" data-g="sens" data-v="0.010">Fast</div>
+                  <div class="chip" data-g="sens" data-v="0.015">Very fast</div>
+                </div>
+                <div class="note">Only applies when no per-world sensitivity is set.</div>
+              </section>
+              <section>
                 <h3>System</h3>
                 <div class="row"><label><input type="checkbox" id="chkStartup">Start with Windows</label></div>
-                <div class="note">Play mode hotkey: Ctrl+Alt+P &nbsp;·&nbsp; Esc to exit</div>
+                <div class="note">Play mode hotkey: Ctrl+Alt+P &nbsp;�&nbsp; Esc to exit</div>
               </section>
             </div>
             <div class="sfooter">
@@ -506,17 +518,20 @@ public static class LibraryHtml
             detail:document.querySelector('.chip[data-g="detail"].on')?.dataset.v||'high',
             fpsCap:document.querySelector('.chip[data-g="fps"].on')?.dataset.v||'60',
             startWithWindows:document.getElementById('chkStartup').checked,
+            mouseSensitivity:parseFloat(document.querySelector('.chip[data-g="sens"].on')?.dataset.v||'0.006'),
           }});
         }
         window.chrome.webview.addEventListener('message',function(ev){
           var m=JSON.parse(ev.data);
-          if(m.type==='init'){worlds=m.worlds;activeId=m.activeId;keyTemplate=m.keyTemplate||{};render();}
+          if(m.type==='init'){worlds=m.worlds;activeId=m.activeId;keyTemplate=m.keyTemplate||{};keyTemplateSensitivity=m.keyTemplateSensitivity||null;render();}
           else if(m.type==='showView'){showView(m.view);}else if(m.type==='settings'){
             document.getElementById('chkFs').checked=m.autoPauseFullScreen;
             document.getElementById('chkLock').checked=m.autoPauseLocked;
             document.getElementById('chkStartup').checked=m.startWithWindows;
-            ['detail','fps'].forEach(function(g){
-              var val=g==='detail'?m.detail:m.fpsCap;
+            var sv=String(m.mouseSensitivity||0.006);
+            document.querySelectorAll('.chip[data-g="sens"]').forEach(function(c){c.classList.toggle('on',c.dataset.v===sv);});
+            ['detail','fps','sens'].forEach(function(g){
+              var val=g==='detail'?m.detail:g==='fps'?m.fpsCap:m.mouseSensitivity;
               document.querySelectorAll('.chip[data-g="'+g+'"]').forEach(function(c){c.classList.toggle('on',c.dataset.v===String(val));});
             });
           }
@@ -531,7 +546,18 @@ public static class LibraryHtml
               <span class="wname" id="mTitle"></span>
             </div>
             <div class="col-hd"><span>Action</span><span>Key</span></div>
-            <div id="krows" style="max-height:320px;overflow-y:auto;"></div>
+            <div id="krows" style="max-height:260px;overflow-y:auto;"></div>
+            <div style="padding:8px 18px 0;border-top:1px solid #1a1a28;">
+              <div style="display:flex;align-items:center;gap:10px;padding:6px 0;">
+                <span style="font-size:12px;color:#94a3b8;flex:1;">Mouse sensitivity</span>
+                <input id="inpSens" type="number" min="1" max="10" step="1" value="3"
+                       title="1 = slowest  �  3 = default  �  10 = fastest"
+                       onblur="var v=Math.round(parseFloat(this.value)||3);v=Math.max(1,Math.min(10,v));this.value=v;"
+                       style="width:60px;background:#1a1a2e;border:1px solid #2a2a45;border-radius:5px;
+                              color:#a5b4fc;font-size:12px;font-family:monospace;padding:4px 8px;text-align:right;">
+                <span style="font-size:10px;color:#3a3a55;">1 � 10  (default 3)</span>
+              </div>
+            </div>
             <div class="modal-foot">
               <button class="btn-reset-all" onclick="resetAllKeys()">Reset All</button>
               <div style="display:flex;gap:8px;">
@@ -551,17 +577,17 @@ public static class LibraryHtml
           return id.replace(/[._-]/g,' ').replace(/\b\w/g,function(c){return c.toUpperCase();});
         }
         function codeLabel(code){
-          if(!code)return '—';
+          if(!code)return '�';
           if(code.startsWith('Key'))return code[3].toUpperCase();
           if(code.startsWith('Digit'))return code[5];
           if(code==='Space')return 'Space';
           if(code==='ShiftLeft'||code==='ShiftRight')return 'Shift';
           if(code==='ControlLeft'||code==='ControlRight')return 'Ctrl';
           if(code==='AltLeft'||code==='AltRight')return 'Alt';
-          if(code==='ArrowLeft')return '←';
-          if(code==='ArrowRight')return '→';
-          if(code==='ArrowUp')return '↑';
-          if(code==='ArrowDown')return '↓';
+          if(code==='ArrowLeft')return '?';
+          if(code==='ArrowRight')return '?';
+          if(code==='ArrowUp')return '?';
+          if(code==='ArrowDown')return '?';
           return code;
         }
         function keyEventToCode(ev){
@@ -591,6 +617,9 @@ public static class LibraryHtml
             });
           }
           document.getElementById('mbg').classList.add('vis');
+          // Populate sensitivity field: convert raw to display (�1000), default 5
+          var sv=w.sensitivity!=null?Math.round(w.sensitivity/0.002):3;
+          document.getElementById('inpSens').value=Math.max(1,Math.min(10,sv));
         }
         function addKbRow(action,defaultCode,currentCode,isModified){
           var row=document.createElement('div');row.className='kb-row';
@@ -611,7 +640,7 @@ public static class LibraryHtml
           if(_cap){_cap.classList.remove('capturing');_cap.textContent=codeLabel(_cap.dataset.code);}
           _cap=btn;
           btn.dataset.prev=btn.dataset.code;
-          btn.textContent='▶ PRESS KEY';
+          btn.textContent='? PRESS KEY';
           btn.classList.add('capturing');
         }
         function _cancelCap(){
@@ -651,8 +680,9 @@ public static class LibraryHtml
             var btn=row.querySelector('.kb-btn');
             if(btn&&btn.dataset.code)bindings[action]=btn.dataset.code;
           });
-          post('saveTemplate',{keyBindings:bindings});
-          keyTemplate=bindings;
+          var sens=Math.max(1,Math.min(10,Math.round(parseFloat(document.getElementById('inpSens').value)||3)))*0.002;
+          post('saveTemplate',{keyBindings:bindings,sensitivity:sens});
+          keyTemplate=bindings;keyTemplateSensitivity=sens;
           // Refresh tpl class on buttons
           document.getElementById('krows').querySelectorAll('.kb-row').forEach(function(row){
             var action=row.dataset.action,btn=row.querySelector('.kb-btn');
@@ -662,7 +692,7 @@ public static class LibraryHtml
             btn.classList.toggle('modified',isMod&&!fromTpl);btn.classList.toggle('tpl',!!fromTpl);
           });
           var b=document.getElementById('btnSaveKeys');
-          var prev=b.textContent;b.textContent='Default saved ✓';b.style.background='#166534';
+          var prev=b.textContent;b.textContent='Default saved ?';b.style.background='#166534';
           setTimeout(function(){b.textContent=prev;b.style.background='';},1500);
         }
         function loadTemplate(){
@@ -678,6 +708,11 @@ public static class LibraryHtml
             btn.classList.toggle('modified',isMod&&keyTemplate[action]!==code);
             btn.classList.toggle('tpl',isMod);  // green = from template
           });
+          // Also restore template sensitivity if one was saved
+          if(keyTemplateSensitivity!=null){
+            var sv2=Math.max(1,Math.min(10,Math.round(keyTemplateSensitivity/0.002)));
+            document.getElementById('inpSens').value=sv2;
+          }
         }
         function saveKeys(){
           var bindings={};
@@ -688,15 +723,17 @@ public static class LibraryHtml
             var def=btn?btn.dataset.default:'';
             if(code&&code!==def)bindings[action]=code;
           });
-          post('saveBindings',{id:keysWorldId,keyBindings:bindings});
+          var sens=(Math.max(1,Math.min(10,Math.round(parseFloat(document.getElementById('inpSens').value)||3)))*0.002);
+          document.getElementById('inpSens').value=Math.round(sens/0.002);
+          post('saveBindings',{id:keysWorldId,keyBindings:bindings,sensitivity:sens});
           var w=worlds.find(function(x){return x.id===keysWorldId;});
-          if(w)w.keyBindings=bindings;
+          if(w){w.keyBindings=bindings;w.sensitivity=sens;}
           // Update modified states to reflect saved state
           document.getElementById('krows').querySelectorAll('.kb-btn').forEach(function(btn){
             btn.classList.toggle('modified',btn.dataset.code!==btn.dataset.default);
           });
           var btn2=document.getElementById('btnSaveKeys');
-          btn2.textContent='Saved ✓';btn2.style.background='#166534';
+          btn2.textContent='Saved ?';btn2.style.background='#166534';
           setTimeout(function(){btn2.textContent='Save';btn2.style.background='';},1500);
         }
         function closeKeys(){document.getElementById('mbg').classList.remove('vis');keysWorldId=null;if(_cap)_cancelCap();}
