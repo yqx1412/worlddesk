@@ -410,6 +410,7 @@ public static class LibraryHtml
             </div>
             <div class="ibar" id="ibar">
               <div id="ibtn">
+                <span style="font-size:11px;color:#555570;margin-right:4px;">Import any HTML scene:</span>
                 <button onclick="post('importFile')">&#128196; HTML file</button>
                 <button onclick="post('importFolder')">&#128193; Folder</button>
                 <button onclick="showUrl()">&#128279; URL</button>
@@ -469,6 +470,16 @@ public static class LibraryHtml
             <div class="toolbar"><h2>Help &amp; About</h2></div>
             <div class="sbody" style="overflow-y:auto;">
               <section>
+                <h3>&#128194; Importing worlds</h3>
+                <div class="note" style="margin-bottom:8px;">A world is any HTML file that listens for <code style="background:#1a1a30;padding:1px 5px;border-radius:3px;font-size:11px;">keydown</code> / <code style="background:#1a1a30;padding:1px 5px;border-radius:3px;font-size:11px;">mousemove</code> events and renders a scene — a Three.js demo, a Babylon.js scene, a Shadertoy export, or anything that runs in a browser.</div>
+                <table class="htbl">
+                  <tr><td class="key">&#128196; HTML file</td><td>Import a single <code style="font-size:11px">.html</code> file. Best for self-contained scenes with no external assets.</td></tr>
+                  <tr><td class="key">&#128193; Folder</td><td>Import a folder containing <code style="font-size:11px">index.html</code> plus assets (textures, JS, GLSL). Use this for most real scenes.</td></tr>
+                  <tr><td class="key">&#128279; URL</td><td>Point to any public HTML URL. The page loads live — no files copied.</td></tr>
+                </table>
+                <div class="note" style="margin-top:8px;">&#128161; Study the built-in <strong>Abyssal Garden</strong> world as a reference — open its folder in Library → ⌨ to see how it declares actions and key mappings.</div>
+              </section>
+              <section>
                 <h3>&#127918; Play mode</h3>
                 <table class="htbl">
                   <tr><td class="key">Ctrl+Alt+P</td><td>Enter / exit play mode</td></tr>
@@ -509,9 +520,9 @@ public static class LibraryHtml
                 </table>
               </section>
               <section>
-                <h3>&#127758; About</h3>
+                <h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="14" height="14" style="vertical-align:-2px;margin-right:4px"><defs><radialGradient id="hdig" cx="38%" cy="32%" r="65%"><stop offset="0%" stop-color="#818cf8"/><stop offset="45%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#1e1b4b"/></radialGradient></defs><circle cx="8" cy="8" r="7" fill="url(#hdig)"/><ellipse cx="8" cy="8" rx="7" ry="2.2" fill="none" stroke="#a5b4fc" stroke-width=".5" opacity=".4"/><line x1="8" y1="1" x2="8" y2="15" stroke="#a5b4fc" stroke-width=".5" opacity=".33"/></svg>About</h3>
                 <div style="display:flex;align-items:center;gap:14px;padding:6px 0 10px;">
-                  <span style="font-size:36px;">&#127758;</span>
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="40" height="40" style="flex-shrink:0"><defs><radialGradient id="absg" cx="38%" cy="32%" r="65%"><stop offset="0%" stop-color="#818cf8"/><stop offset="45%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#1e1b4b"/></radialGradient><clipPath id="absc"><circle cx="24" cy="24" r="20"/></clipPath></defs><circle cx="24" cy="24" r="20" fill="url(#absg)"/><ellipse cx="24" cy="24" rx="20" ry="6" fill="none" stroke="#a5b4fc" stroke-width=".8" opacity=".4" clip-path="url(#absc)"/><ellipse cx="24" cy="24" rx="20" ry="12" fill="none" stroke="#a5b4fc" stroke-width=".8" opacity=".24" clip-path="url(#absc)"/><line x1="24" y1="4" x2="24" y2="44" stroke="#a5b4fc" stroke-width=".8" opacity=".33" clip-path="url(#absc)"/><line x1="4" y1="24" x2="44" y2="24" stroke="#a5b4fc" stroke-width=".8" opacity=".33" clip-path="url(#absc)"/><ellipse cx="19" cy="18" rx="6" ry="4" fill="white" opacity=".12"/></svg>
                   <div>
                     <div style="font-size:16px;font-weight:700;color:#e2e8f0;">WorldDesk</div>
                     <div style="font-size:12px;color:#64748b;margin-top:2px;">Version 1.0.0</div>
