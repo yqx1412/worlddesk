@@ -84,7 +84,7 @@ sealed class WorldDeskContext : ApplicationContext
         // Legacy path — kept for compatibility; no-op in the new binding system.
     }
 
-    void ApplyKeyBindings(string worldId, Dictionary<string, string> keyBindings)
+    void ApplyKeyBindings(string worldId, Dictionary<string, string> keyBindings, float? sensitivity)
     {
         if (worldId != _wallpaper.CurrentWorldId) return;
         // Reload entry meta from library so the full controls+bindings are merged.
@@ -103,6 +103,11 @@ sealed class WorldDeskContext : ApplicationContext
                 Detail       = entry.Meta.Detail,
             };
         _wallpaper.SetKeyBindings(meta);
+        // Apply per-world sensitivity if set, else fall back to global setting.
+        if (sensitivity.HasValue)
+            _wallpaper.SetRawSensitivity(sensitivity.Value);
+        else
+            _wallpaper.SetRawSensitivity(_settings.MouseSensitivity);
     }
 
     // ── Cleanup ───────────────────────────────────────────────────────────────

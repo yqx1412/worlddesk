@@ -14,7 +14,7 @@ public sealed class MainWindow : Form
     public event Action<WorldEntry>? WorldSelected;
     public event Action<Settings>?  SettingsChanged;
     public event Action<string, Dictionary<string,string>>? ControlsSaved;
-    public event Action<string, Dictionary<string,string>>? KeyBindingsSaved;
+    public event Action<string, Dictionary<string,string>, float?>? KeyBindingsSaved;
 
     private CoreWebView2Controller?  _controller;
     private CoreWebView2Environment? _env;
@@ -104,8 +104,11 @@ public sealed class MainWindow : Form
 
     void SendWorlds(CoreWebView2 wv)
     {
-        var tmpl = _library.LoadTemplate();
-        string json = LibraryHtml.BuildWorldData(_library.All, _activeWorldId, _checks, tmpl.Count > 0 ? tmpl : null);
+        var tpl = _library.LoadFullTemplate();
+        string json = LibraryHtml.BuildWorldData(
+            _library.All, _activeWorldId, _checks,
+            tpl.KeyBindings.Count > 0 ? tpl.KeyBindings : null,
+            tpl.Sensitivity);
         wv.PostWebMessageAsString(json);
     }
 
@@ -121,7 +124,7 @@ public sealed class MainWindow : Form
             fpsCap              = s.FpsCap == FpsCap.Cap30 ? "30"
                                 : s.FpsCap == FpsCap.Cap60 ? "60" : "0",
             startWithWindows    = s.StartWithWindows,
-        });
+            mouseSensitivity    = s.MouseSensitivity,        });
         wv.PostWebMessageAsString(payload);
     }
 
@@ -179,37 +182,43 @@ public sealed class MainWindow : Form
                 break;
 
             case "saveTemplate":
-                // Parse keyBindings directly from raw JSON (same approach as saveBindings).
                 Dictionary<string,string> tmpl;
+                float? tmplSens = null;
                 try
                 {
                     using var tdoc = System.Text.Json.JsonDocument.Parse(raw);
                     tmpl = tdoc.RootElement.TryGetProperty("keyBindings", out var tEl)
                         ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string,string>>(tEl.GetRawText()) ?? new()
                         : new();
+                    if (tdoc.RootElement.TryGetProperty("sensitivity", out var tsEl)
+                        && tsEl.ValueKind == System.Text.Json.JsonValueKind.Number)
+                        tmplSens = tsEl.GetSingle();
                 }
                 catch { tmpl = new(); }
-                _library.SaveTemplate(tmpl);
+                _library.SaveTemplate(tmpl, tmplSens);
                 break;
 
             case "saveBindings" when msg.Id != null:
-                // Parse keyBindings directly from the raw JSON (System.Text.Json
-                // may not forward [property: JsonPropertyName] to the ctor param).
+                // Parse keyBindings and sensitivity directly from raw JSON.
                 Dictionary<string,string> kb2;
+                float? worldSens = null;
                 try
                 {
                     using var doc = System.Text.Json.JsonDocument.Parse(raw);
                     kb2 = doc.RootElement.TryGetProperty("keyBindings", out var kbEl)
                         ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string,string>>(kbEl.GetRawText()) ?? new()
                         : new();
+                    if (doc.RootElement.TryGetProperty("sensitivity", out var sensEl)
+                        && sensEl.ValueKind == System.Text.Json.JsonValueKind.Number)
+                        worldSens = sensEl.GetSingle();
                 }
                 catch { kb2 = new(); }
-                var kbFolder2 = _library.SaveKeyBindings(msg.Id, kb2);
+                var kbFolder2 = _library.SaveKeyBindingsAndSensitivity(msg.Id, kb2, worldSens, applySensitivity: true);
                 if (kbFolder2 != null)
                 {
                     var kbEntry2 = _library.All.FirstOrDefault(w => w.Id == msg.Id);
                     if (kbEntry2 != null)
-                        Invoke(() => KeyBindingsSaved?.Invoke(msg.Id, kb2));
+                        Invoke(() => KeyBindingsSaved?.Invoke(msg.Id, kb2, worldSens));
                 }
                 break;
 
@@ -228,6 +237,7 @@ public sealed class MainWindow : Form
                                         : sp.FpsCap == "0"  ? FpsCap.Uncapped
                                                            : FpsCap.Cap60,
                     StartWithWindows    = sp.StartWithWindows,
+                    MouseSensitivity    = sp.MouseSensitivity ?? _settings.MouseSensitivity,
                 };
                 Invoke(() => SettingsChanged?.Invoke(updated));
                 break;
@@ -286,7 +296,8 @@ public sealed class MainWindow : Form
 
     record SettingsPayload(
         bool AutoPauseFullScreen, bool AutoPauseLocked,
-        string Detail, string FpsCap, bool StartWithWindows);
+        string Detail, string FpsCap, bool StartWithWindows,
+        float? MouseSensitivity = null);
 
     sealed record Msg(
         [property: JsonPropertyName("action")]       string    Action,

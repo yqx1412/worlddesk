@@ -20,6 +20,8 @@ public sealed class WorldJson
     [JsonPropertyName("extraCapture")] public string[]? ExtraCapture { get; init; }
     /// <summary>User key-binding overrides: action-id → DOM code (e.g. "move.forward" → "KeyW").</summary>
     [JsonPropertyName("keyBindings")] public Dictionary<string, string>? KeyBindings { get; init; }
+    /// <summary>Per-world mouse-look sensitivity override (e.g. 0.003). Null = use global setting.</summary>
+    [JsonPropertyName("sensitivity")] public float? Sensitivity { get; init; }
     [JsonPropertyName("patch")]    public WorldPatch?   Patch    { get; init; }
     [JsonPropertyName("detail")]   public WorldDetail?  Detail   { get; init; }
 }

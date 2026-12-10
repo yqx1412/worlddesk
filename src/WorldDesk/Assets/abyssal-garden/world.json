@@ -1,31 +1,39 @@
-{
-  "name": "Abyssal Garden",
-  "author": "Maksymilian Dendura",
-  "description": "An underwater WebGPU world. Swim through bioluminescent coral and drifting particles.",
-  "license": "MIT",
-  "source": "https://github.com/Noniv/abyssal-garden",
-  "entry": "index.html",
-  "needs": { "webgpu": true },
-  "controls": {
-    "move.forward": "KeyW",
-    "move.back":    "KeyS",
-    "move.left":    "KeyA",
-    "move.right":   "KeyD",
-    "move.up":      "KeyE",
-    "move.down":    "KeyQ",
-    "move.fast":    "ShiftLeft"
-  },
-  "patch": {
-    "keyNameFix":      true,
-    "fakePointerLock": true,
-    "fakeFullscreen":  true,
-    "focusGuard":      true,
-    "autoStart":       { "js": "(function(){function go(){var d=document.querySelector('#d');if(d)d.click();}if(document.body.classList.contains('m')){go();return;}var obs=new MutationObserver(function(list,o){if(document.body.classList.contains('m')){o.disconnect();go();}});obs.observe(document.body,{attributes:true});})();" },
-    "hide":            ["#f", "#o"]
-  },
-  "detail": {
-    "low":    "?q=low",
-    "medium": "?q=medium",
-    "high":   "?q=high"
-  }
+﻿{
+    "source":  "https://github.com/Noniv/abyssal-garden",
+    "patch":  {
+                  "keyNameFix":  true,
+                  "fakePointerLock":  true,
+                  "fakeFullscreen":  true,
+                  "focusGuard":  true,
+                  "autoStart":  {
+                                    "js":  "(function(){function go(){var d=document.querySelector(\u0027#d\u0027);if(d)d.click();}if(document.body.classList.contains(\u0027m\u0027)){go();return;}var obs=new MutationObserver(function(list,o){if(document.body.classList.contains(\u0027m\u0027)){o.disconnect();go();}});obs.observe(document.body,{attributes:true});})();"
+                                },
+                  "hide":  [
+                               "#f",
+                               "#o"
+                           ]
+              },
+    "description":  "An underwater WebGPU world. Swim through bioluminescent coral and drifting particles.",
+    "controls":  {
+                     "move.forward":  "KeyW",
+                     "move.back":  "KeyS",
+                     "move.left":  "KeyA",
+                     "move.right":  "KeyD",
+                     "move.up":  "KeyE",
+                     "move.down":  "KeyQ",
+                     "move.fast":  "ShiftLeft"
+                 },
+    "author":  "Maksymilian Dendura",
+    "name":  "Abyssal Garden",
+    "needs":  {
+                  "webgpu":  true
+              },
+    "sensitivity":  0.005,
+    "detail":  {
+                   "low":  "?q=low",
+                   "medium":  "?q=medium",
+                   "high":  "?q=high"
+               },
+    "license":  "MIT",
+    "entry":  "index.html"
 }
