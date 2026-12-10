@@ -102,9 +102,11 @@ public sealed class WallpaperWindow : Form
             _input?.SetWebView(wv);
             _input?.SetWorldControls(_entry.Meta);
 
-            // WebView2 is now ready. If the power watcher already determined
-            // we should be paused (e.g. battery was offline on first poll),
-            // apply it now -- the early poll returned before _controller existed.
+            // Re-apply Z-order now that WebView2 is running — the compositor
+            // occasionally re-orders Progman children during controller creation.
+            WallpaperHost.EnsureZOrder(Handle);
+
+            // Apply pending power state if battery check fired before controller existed.
             if (_power?.IsPaused == true)
                 SetPaused(true);
         }
