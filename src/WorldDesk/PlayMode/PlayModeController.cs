@@ -63,6 +63,13 @@ public sealed class PlayModeController : IDisposable
         _hwnd              = hwnd;
         _onPlayModeChanged = onPlayModeChanged;
         _iconHandle        = FindDesktopIcons();
+
+        // Crash recovery: a previous run may have hidden the icons or cursor
+        // while in play mode and exited without cleanup.  Restore both.
+        if (_iconHandle != IntPtr.Zero)
+            ShowWindow(_iconHandle, SW_SHOW);
+        while (ShowCursor(true) < 0) { }
+
         RegisterHotKey(_hwnd, HOTKEY_ID, MOD_CONTROL | MOD_ALT, VK_P);
         uint ourPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
         _fgPoller = new System.Threading.Timer(_ =>

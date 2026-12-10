@@ -18,11 +18,17 @@ internal static class NativeMethods
     // Extended window styles
     public const uint WS_EX_TOOLWINDOW = 0x00000080;
     public const uint WS_EX_APPWINDOW  = 0x00040000;
+    public const uint WS_EX_NOACTIVATE = 0x08000000;
 
     // SetWindowPos flags
     public const uint SWP_NOZORDER   = 0x0004;
     public const uint SWP_NOACTIVATE = 0x0010;
     public const uint SWP_NOSIZE     = 0x0001;
+    public const uint SWP_NOMOVE     = 0x0002;
+
+    // SetWindowPos Z-order handles
+    public static readonly IntPtr HWND_TOP    = new IntPtr(0);
+    public static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
 
     [DllImport("user32.dll")]
     public static extern uint GetDpiForWindow(IntPtr hWnd);
@@ -35,6 +41,9 @@ internal static class NativeMethods
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern IntPtr FindWindowEx(
