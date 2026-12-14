@@ -72,6 +72,8 @@ jobs:
     name: Publish GitHub Release
     needs: build-installers
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Download x64 installer
