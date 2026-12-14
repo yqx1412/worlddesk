@@ -1,5 +1,7 @@
 #define AppName "WorldDesk"
-#define AppVersion "1.0.0"
+#ifndef AppVersion
+  #define AppVersion "1.0.0"
+#endif
 #define AppPublisher "yqx1412"
 #define AppURL "https://github.com/yqx1412/worlddesk"
 #define AppExe "WorldDesk.exe"
