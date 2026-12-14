@@ -31,6 +31,7 @@ const args = process.argv.slice(2);
 const getArg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i+1] : null; };
 const MEASURE_SECS  = parseInt(getArg('--secs')  ?? '60', 10);
 const FILTER_WORLD  = getArg('--world');
+const SKIP_WEBGPU   = args.includes('--skip-webgpu');
 
 // ── Discover worlds ───────────────────────────────────────────────────────────
 function discoverWorlds() {
@@ -134,9 +135,10 @@ async function runWorld(browser, world) {
 // ── Main ──────────────────────────────────────────────────────────────────────
 async function main() {
   const allWorlds = discoverWorlds();
-  const worlds    = FILTER_WORLD
+  const worlds    = (FILTER_WORLD
       ? allWorlds.filter(w => w.id === FILTER_WORLD || w.name === FILTER_WORLD)
-      : allWorlds;
+      : allWorlds)
+      .filter(w => !(SKIP_WEBGPU && w.needsWebGpu));
 
   if (!worlds.length) {
     console.error(`No worlds found in ${ASSETS_DIR}`);

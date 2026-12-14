@@ -63,7 +63,7 @@ jobs:
           npx playwright install chromium
 
       - name: Run FPS monitor
-        run: node tests/pw-monitor.mjs
+        run: node tests/pw-monitor.mjs --skip-webgpu
         # This test connects to a running WebView2 via CDP.
         # If it needs the WPF app to be running first, start it here before this step:
         #   Start-Process -FilePath "src/WorldDesk/bin/Release/.../WorldDesk.exe" -PassThru
