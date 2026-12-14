@@ -56,7 +56,10 @@ Source: "{#SrcDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cre
 [Icons]
 Name: "{group}\{#AppName}";           Filename: "{app}\{#AppExe}"
 Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
-Name: "{commondesktop}\{#AppName}";   Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+; {autodesktop} = the user's own Desktop for a per-user (non-admin) install.
+; {commondesktop} is the Public Desktop, which needs admin and made the
+; shortcut save fail with "IPersistFile::Save failed; code 0x80070005".
+Name: "{autodesktop}\{#AppName}";     Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]
 ; Auto-start with Windows (matches the in-app toggle so they stay in sync)
@@ -66,7 +69,9 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; \
   Flags: uninsdeletevalue; Tasks: startupentry
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
+; runasoriginaluser: if Setup was elevated anyway, don't start the wallpaper
+; as admin (an elevated instance can't be closed by the next non-admin install).
+Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]
 ; Kill the process before uninstalling
