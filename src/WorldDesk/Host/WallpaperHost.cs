@@ -83,6 +83,25 @@ public static class WallpaperHost
 
         L($"iconWorkerW=0x{iconWorkerW.ToInt64():X}  wallpaperWorkerW=0x{wallpaperWorkerW.ToInt64():X}");
 
+        // 3b. Standard Windows 10/11 layout: Progman is the LAST top-level window,
+        //     so nothing is ever "after Progman". The wallpaper WorkerW spawned by
+        //     0x052C is the next top-level sibling after the WorkerW that hosts
+        //     SHELLDLL_DefView. Parenting into Progman here would leave our window
+        //     hidden behind that (opaque) WorkerW.
+        if (wallpaperWorkerW == IntPtr.Zero && iconWorkerW != IntPtr.Zero)
+        {
+            wallpaperWorkerW = NativeMethods.FindWindowEx(IntPtr.Zero, iconWorkerW, "WorkerW", null);
+            L($"  sibling-after-icon WorkerW=0x{wallpaperWorkerW.ToInt64():X}");
+        }
+
+        // 3c. Windows 11 24H2+ layout: the wallpaper WorkerW is a CHILD of Progman
+        //     (next to SHELLDLL_DefView) rather than a top-level window.
+        if (wallpaperWorkerW == IntPtr.Zero)
+        {
+            wallpaperWorkerW = NativeMethods.FindWindowEx(_progman, IntPtr.Zero, "WorkerW", null);
+            L($"  progman-child WorkerW=0x{wallpaperWorkerW.ToInt64():X}");
+        }
+
         // 4. Choose parent.
         //    If a bottom-layer WorkerW exists, use it (normal path).
         //    Otherwise fall back to Progman (we'll fix Z-order separately).
