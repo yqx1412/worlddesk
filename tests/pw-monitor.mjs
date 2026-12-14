@@ -40,7 +40,7 @@ function discoverWorlds() {
     const folder    = join(ASSETS_DIR, dir.name);
     const jsonPath  = join(folder, 'world.json');
     const meta      = existsSync(jsonPath)
-        ? JSON.parse(readFileSync(jsonPath, 'utf8'))
+        ? JSON.parse(readFileSync(jsonPath, 'utf8').replace(/^\uFEFF/, ''))
         : {};
     const entry     = meta.entry ?? 'index.html';
     const htmlPath  = join(folder, entry);
