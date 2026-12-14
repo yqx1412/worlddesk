@@ -399,6 +399,7 @@ public static class LibraryHtml
         .upd-ver{font-size:13px;font-weight:600;color:#e2e8f0;margin-bottom:7px;}
         .upd-btn{width:100%;background:#3b0764;border:1px solid #7c3aed;color:#e9d5ff;font:inherit;font-size:12px;font-weight:600;padding:7px 0;border-radius:6px;cursor:pointer;transition:background .12s;}
         .upd-btn:hover{background:#4c0a85;}.upd-btn:disabled{opacity:.5;cursor:default;}
+        .upd-notes{font-size:10px;color:#8878aa;margin-bottom:7px;line-height:1.5;max-height:72px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;}
         .upd-status{font-size:10px;color:#7c7cac;margin-top:5px;text-align:center;min-height:13px;}
         </style></head><body>
         <nav>
@@ -409,6 +410,7 @@ public static class LibraryHtml
           <div class="upd-panel" id="updPanel">
             <div class="upd-label">&#11088; Update ready</div>
             <div class="upd-ver" id="updVer"></div>
+            <div class="upd-notes" id="updNotes"></div>
             <button class="upd-btn" id="updBtn" onclick="installUpdate()">Install now</button>
             <div class="upd-status" id="updStatus"></div>
           </div>
@@ -617,6 +619,9 @@ public static class LibraryHtml
           else if(m.type==='updateAvailable'){
             document.getElementById('updPanel').classList.add('vis');
             document.getElementById('updVer').textContent=m.version;
+            var notes=document.getElementById('updNotes');
+            if(m.notes){notes.textContent=m.notes;notes.style.display='';}
+            else{notes.style.display='none';}
           }
           else if(m.type==='updateStatus'){
             document.getElementById('updStatus').textContent=m.status;

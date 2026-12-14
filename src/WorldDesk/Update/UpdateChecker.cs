@@ -8,7 +8,7 @@ using System.Text.Json.Serialization;
 namespace WorldDesk.Update;
 
 /// <summary>Holds info about a newer release fetched from GitHub.</summary>
-public sealed record UpdateInfo(Version Latest, string DownloadUrl, string TagName);
+public sealed record UpdateInfo(Version Latest, string DownloadUrl, string TagName, string? Notes);
 
 /// <summary>
 /// Checks the GitHub Releases API for a newer version and
@@ -57,7 +57,7 @@ public static class UpdateChecker
                 a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
 
             var url = asset?.DownloadUrl ?? release.HtmlUrl ?? string.Empty;
-            return new UpdateInfo(latest, url, release.TagName);
+            return new UpdateInfo(latest, url, release.TagName, release.Body);
         }
         catch { return null; }
     }
@@ -106,6 +106,7 @@ public static class UpdateChecker
     record GhRelease(
         [property: JsonPropertyName("tag_name")] string?        TagName,
         [property: JsonPropertyName("html_url")]  string?        HtmlUrl,
+        [property: JsonPropertyName("body")]      string?        Body,
         [property: JsonPropertyName("assets")]    List<GhAsset>? Assets);
 
     record GhAsset(

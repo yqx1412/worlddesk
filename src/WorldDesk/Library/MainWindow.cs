@@ -68,6 +68,7 @@ public sealed class MainWindow : Form
         {
             type    = "updateAvailable",
             version = info.TagName,
+            notes   = info.Notes ?? string.Empty,
         });
         if (_controller?.CoreWebView2 is { } wv)
             wv.PostWebMessageAsString(payload);
@@ -122,6 +123,7 @@ public sealed class MainWindow : Form
                 {
                     type    = "updateAvailable",
                     version = PendingUpdate.TagName,
+                    notes   = PendingUpdate.Notes ?? string.Empty,
                 });
                 wv.PostWebMessageAsString(p);
             }
