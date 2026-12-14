@@ -13,7 +13,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, windows-2022]
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: windows-2022
+            rid: win-x64
+          - os: windows-11-arm
+            rid: win-arm64
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -24,18 +30,18 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      # WebView2 is pre-installed on windows-2022 and windows-latest (ship with Edge).
+      # WebView2 ships with Edge on all three runners (x64 and ARM64).
 
       - name: Restore
-        run: dotnet restore src/WorldDesk/WorldDesk.csproj
+        run: dotnet restore src/WorldDesk/WorldDesk.csproj -r ${{ matrix.rid }}
 
       - name: Build
-        run: dotnet build src/WorldDesk/WorldDesk.csproj --configuration Release --no-restore --no-incremental
+        run: dotnet build src/WorldDesk/WorldDesk.csproj --configuration Release -r ${{ matrix.rid }} --no-restore --no-incremental
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: worlddesk-${{ matrix.os }}
+          name: worlddesk-${{ matrix.rid }}-${{ matrix.os }}
           path: src/WorldDesk/bin/Release/
 
   playwright:
