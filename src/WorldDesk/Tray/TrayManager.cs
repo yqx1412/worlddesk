@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using WorldDesk.Assets;
 using WorldDesk.Library;
+using WorldDesk.Update;
 
 namespace WorldDesk.Tray;
 
@@ -13,6 +14,7 @@ public sealed class TrayManager : IDisposable
 {
     // ── Menu item ids ─────────────────────────────────────────────────────────
     const int IDM_LIBRARY  = 101;
+    const int IDM_UPDATE   = 105;   // "Update to v…" — shown only when available
     const int IDM_SETTINGS = 107;
     const int IDM_QUIT     = 108;
 
@@ -118,11 +120,13 @@ public sealed class TrayManager : IDisposable
     WndProc?         _proc;
     IntPtr           _hwnd;
     IntPtr           _hIconOwned;
+    UpdateInfo?      _updateInfo;    // non-null when an update is waiting
 
     // ── Public API ────────────────────────────────────────────────────────────
 
-    public event Action?  LibraryRequested;
-    public event Action?  SettingsRequested;
+    public event Action?             LibraryRequested;
+    public event Action?             SettingsRequested;
+    public event Action<UpdateInfo>? UpdateRequested;
 
     public TrayManager(System.Windows.Forms.Control invoker, Action onQuit)
     {
@@ -138,6 +142,43 @@ public sealed class TrayManager : IDisposable
     {
         if (_hwnd != IntPtr.Zero)
             PostMessage(_hwnd, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    /// <summary>Call once when a newer version is found — shows a balloon and adds a menu item.</summary>
+    public void SetUpdateAvailable(UpdateInfo info)
+    {
+        _updateInfo = info;
+        if (_hwnd == IntPtr.Zero) return;
+
+        var balloon = new NOTIFYICONDATA
+        {
+            cbSize            = (uint)Marshal.SizeOf<NOTIFYICONDATA>(),
+            hWnd              = _hwnd, uID = 1, uFlags = NIF_INFO,
+            szTip             = string.Empty,
+            szInfo            = $"WorldDesk {info.TagName} is ready to install.",
+            szInfoTitle       = "Update available",
+            dwInfoFlags       = 1,
+            uTimeoutOrVersion = 5000,
+        };
+        Shell_NotifyIcon(NIM_MODIFY, ref balloon);
+    }
+
+    /// <summary>Updates the tray tooltip to show download/install progress.</summary>
+    public void SetUpdateStatus(string status)
+    {
+        if (_hwnd == IntPtr.Zero) return;
+        var tip = new NOTIFYICONDATA
+        {
+            cbSize            = (uint)Marshal.SizeOf<NOTIFYICONDATA>(),
+            hWnd              = _hwnd, uID = 1,
+            uFlags            = NIF_INFO,
+            szTip             = string.Empty,
+            szInfo            = status,
+            szInfoTitle       = "WorldDesk",
+            dwInfoFlags       = 1,
+            uTimeoutOrVersion = 3000,
+        };
+        Shell_NotifyIcon(NIM_MODIFY, ref tip);
     }
 
     // ── Private ───────────────────────────────────────────────────────────────
@@ -230,6 +271,12 @@ public sealed class TrayManager : IDisposable
     void ShowMenu(IntPtr hWnd)
     {
         IntPtr menu = CreatePopupMenu();
+        // Show update item at the top when a newer version is available.
+        if (_updateInfo != null)
+        {
+            AppendMenu(menu, MF_STRING,    (IntPtr)IDM_UPDATE,   $"Update to {_updateInfo.TagName}\u2026");
+            AppendMenu(menu, MF_SEPARATOR, IntPtr.Zero, null);
+        }
         AppendMenu(menu, MF_STRING,    (IntPtr)IDM_LIBRARY,  "Library\u2026");
         AppendMenu(menu, MF_SEPARATOR, IntPtr.Zero, null);
         AppendMenu(menu, MF_STRING,    (IntPtr)IDM_SETTINGS, "Settings\u2026");
@@ -244,6 +291,7 @@ public sealed class TrayManager : IDisposable
 
         switch (cmd)
         {
+            case IDM_UPDATE:   if (_updateInfo != null) FireOnUi(() => UpdateRequested?.Invoke(_updateInfo)); break;
             case IDM_LIBRARY:  FireOnUi(() => LibraryRequested?.Invoke());  break;
             case IDM_SETTINGS: FireOnUi(() => SettingsRequested?.Invoke()); break;
             case IDM_QUIT:     FireOnUi(() => { _onQuit(); PostMessage(hWnd, WM_QUIT, IntPtr.Zero, IntPtr.Zero); }); break;

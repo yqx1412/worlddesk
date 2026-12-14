@@ -4,6 +4,7 @@ using WorldDesk.Assets;
 using WorldDesk.Host;
 using WorldDesk.Library;
 using WorldDesk.Tray;
+using WorldDesk.Update;
 
 namespace WorldDesk;
 
@@ -29,6 +30,11 @@ sealed class WorldDeskContext : ApplicationContext
         _tray = new TrayManager(_wallpaper, ExitThread);
         _tray.LibraryRequested  += OpenMain;
         _tray.SettingsRequested += OpenMainSettings;
+        _tray.UpdateRequested   += StartInstall;
+
+        // Fire-and-forget: check GitHub for a newer release after a short delay
+        // so startup isn't slowed down.
+        _ = CheckForUpdateAsync();
     }
 
     // ── Main window ───────────────────────────────────────────────────────────
@@ -54,10 +60,13 @@ sealed class WorldDeskContext : ApplicationContext
         if (_mainWindow == null || _mainWindow.IsDisposed)
         {
             _mainWindow = new MainWindow(_library, _wallpaper.CurrentWorldId, _settings);
-            _mainWindow.WorldSelected    += SwitchWorld;
-            _mainWindow.SettingsChanged  += ApplySettings;
-            _mainWindow.ControlsSaved    += ApplyControls;
-            _mainWindow.KeyBindingsSaved += ApplyKeyBindings;
+            _mainWindow.WorldSelected             += SwitchWorld;
+            _mainWindow.SettingsChanged           += ApplySettings;
+            _mainWindow.ControlsSaved             += ApplyControls;
+            _mainWindow.KeyBindingsSaved          += ApplyKeyBindings;
+            _mainWindow.InstallUpdateRequested    += () => { if (_pendingUpdate != null) StartInstall(_pendingUpdate); };
+            if (_pendingUpdate != null)
+                _mainWindow.PendingUpdate = _pendingUpdate;
         }
         if (_mainWindow.WindowState == FormWindowState.Minimized)
             _mainWindow.WindowState = FormWindowState.Normal;
@@ -108,6 +117,36 @@ sealed class WorldDeskContext : ApplicationContext
             _wallpaper.SetRawSensitivity(sensitivity.Value);
         else
             _wallpaper.SetRawSensitivity(_settings.MouseSensitivity);
+    }
+
+    // ── Auto-update ───────────────────────────────────────────────────────────
+
+    private UpdateInfo? _pendingUpdate;
+
+    async Task CheckForUpdateAsync()
+    {
+        await Task.Delay(3000).ConfigureAwait(false); // let startup finish first
+        var info = await UpdateChecker.CheckAsync().ConfigureAwait(false);
+        if (info is null) return;
+
+        _pendingUpdate = info;
+        _tray.SetUpdateAvailable(info);
+        _mainWindow?.NotifyUpdateAvailable(info);
+    }
+
+    void StartInstall(UpdateInfo info)
+    {
+        _tray.SetUpdateStatus("Downloading…");
+        _mainWindow?.PostUpdateStatus("Downloading…");
+
+        _ = UpdateChecker.DownloadAndInstallAsync(
+            info,
+            status =>
+            {
+                _tray.SetUpdateStatus(status);
+                _mainWindow?.PostUpdateStatus(status);
+            },
+            () => _wallpaper.BeginInvoke(Application.Exit));
     }
 
     // ── Cleanup ───────────────────────────────────────────────────────────────

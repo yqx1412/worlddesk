@@ -11,6 +11,8 @@
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <Version>1.0.2</Version>
+    <AssemblyVersion>1.0.2.0</AssemblyVersion>
     <!--
       WinUI 3 is NOT used for Week 1 (wallpaper host + tray need no XAML).
       It will be re-added in Week 3 for the settings/library window.

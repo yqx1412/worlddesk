@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
+using WorldDesk.Update;
 
 namespace WorldDesk.Library;
 
@@ -15,6 +16,7 @@ public sealed class MainWindow : Form
     public event Action<Settings>?  SettingsChanged;
     public event Action<string, Dictionary<string,string>>? ControlsSaved;
     public event Action<string, Dictionary<string,string>, float?>? KeyBindingsSaved;
+    public event Action? InstallUpdateRequested;
 
     private CoreWebView2Controller?  _controller;
     private CoreWebView2Environment? _env;
@@ -54,6 +56,37 @@ public sealed class MainWindow : Form
     }
     private string? _pendingView;
 
+    /// <summary>
+    /// Set before the window opens so <see cref="NotifyUpdateAvailable"/> fires after WebView2 is ready.
+    /// </summary>
+    public UpdateInfo? PendingUpdate { get; set; }
+
+    /// <summary>Sends an updateAvailable message to the HTML page.</summary>
+    public void NotifyUpdateAvailable(UpdateInfo info)
+    {
+        var payload = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            type    = "updateAvailable",
+            version = info.TagName,
+        });
+        if (_controller?.CoreWebView2 is { } wv)
+            wv.PostWebMessageAsString(payload);
+        else
+            PendingUpdate = info; // will be sent after NavigationCompleted
+    }
+
+    /// <summary>Forwards a download/install status string to the HTML banner.</summary>
+    public void PostUpdateStatus(string status)
+    {
+        var payload = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            type   = "updateStatus",
+            status,
+        });
+        if (_controller?.CoreWebView2 is { } wv)
+            wv.PostWebMessageAsString(payload);
+    }
+
     protected override async void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
@@ -82,6 +115,15 @@ public sealed class MainWindow : Form
             {
                 wv.PostWebMessageAsString($"{{\"type\":\"showView\",\"view\":\"{_pendingView}\"}}");
                 _pendingView = null;
+            }
+            if (PendingUpdate != null)
+            {
+                var p = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    type    = "updateAvailable",
+                    version = PendingUpdate.TagName,
+                });
+                wv.PostWebMessageAsString(p);
             }
         };
 
@@ -171,6 +213,10 @@ public sealed class MainWindow : Form
             case "removeWorld":
                 if (msg.Id != null)
                     Invoke(() => { _library.Remove(msg.Id); RefreshWorlds(); });
+                break;
+
+            case "installUpdate":
+                Invoke(() => InstallUpdateRequested?.Invoke());
                 break;
 
             // ── Settings actions ──────────────────────────────────────────────
