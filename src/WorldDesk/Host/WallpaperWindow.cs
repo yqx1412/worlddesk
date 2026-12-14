@@ -22,6 +22,7 @@ public sealed class WallpaperWindow : Form
     private PlayModeController?     _playMode;
     private InputBridge?            _input;
     private PowerWatcher?           _power;
+    private ShellEventSink?         _shellSink;
     private string?                 _patchScriptId;
     private string?                 _remapScriptId;
     private bool                    _webViewSuspended;  // true only after TrySuspendAsync succeeds
@@ -43,7 +44,11 @@ public sealed class WallpaperWindow : Form
     {
         base.OnLoad(e);
 
-        WallpaperHost.Attach(Handle);
+        // Keep a top-level helper window alive to receive the TaskbarCreated
+        // broadcast Explorer sends when the shell (re)starts.
+        _shellSink = new ShellEventSink(OnTaskbarCreated);
+
+        await WallpaperHost.Attach(Handle);
 
         _input    = new InputBridge(Handle);
         _input.SetRawMouseScale(_settings.MouseSensitivity);
@@ -282,10 +287,29 @@ code{{background:#1a1a30;padding:2px 7px;border-radius:4px;font-size:11px;color:
         base.WndProc(ref m);
     }
 
+    // ── Cleanup ───────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Called by ShellEventSink when Explorer broadcasts TaskbarCreated.
+    /// Detaches from the old (destroyed) WorkerW and re-attaches to the new one.
+    /// </summary>
+    void OnTaskbarCreated()
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        BeginInvoke(async () =>
+        {
+            WallpaperHost.Detach(Handle);
+            try   { await WallpaperHost.Attach(Handle); }
+            catch { return; } // shell not yet ready — next TaskbarCreated will retry
+            if (_controller != null) WallpaperHost.EnsureZOrder(Handle);
+        });
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
+            _shellSink?.Dispose();
             _power?.Dispose();
             _playMode?.Dispose();
             _input?.Dispose();

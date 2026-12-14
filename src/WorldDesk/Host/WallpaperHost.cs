@@ -23,25 +23,28 @@ public static class WallpaperHost
     static IntPtr _parent;   // workerW or Progman
     static IntPtr _defView;  // SHELLDLL_DefView when parent==Progman
 
-    public static void Attach(IntPtr hwnd)
+    public static async Task Attach(IntPtr hwnd)
     {
         var log = new System.Text.StringBuilder();
         void L(string s) { log.AppendLine(s); System.Diagnostics.Debug.WriteLine(s); }
 
-        // 1. Find Progman — retry for up to 10 s because at Windows startup
-        //    the app may launch before the shell is fully ready.
+        // 1. Find Progman — retry for up to 30 s without blocking the UI thread.
+        //    The app may launch before the shell is fully ready on slow logins.
         IntPtr _progman2 = IntPtr.Zero;
-        for (int i = 0; i < 20 && _progman2 == IntPtr.Zero; i++)
+        for (int i = 0; i < 60 && _progman2 == IntPtr.Zero; i++)
         {
             _progman2 = NativeMethods.FindWindow("Progman", null);
-            if (_progman2 == IntPtr.Zero) System.Threading.Thread.Sleep(500);
+            if (_progman2 == IntPtr.Zero) await Task.Delay(500);
         }
         _progman = _progman2;
         L($"progman=0x{_progman.ToInt64():X}");
         if (_progman == IntPtr.Zero)
-            throw new InvalidOperationException("Cannot find Progman after 10 s.");
+            throw new InvalidOperationException("Cannot find Progman after 30 s.");
 
-        // 2. Send 0x052C — asks Progman to spawn a wallpaper WorkerW.
+        // 2. Send 0x052C twice — asking Progman to spawn a wallpaper WorkerW.
+        //    On some machines/builds the first send is ignored; a second send
+        //    ensures the WorkerW exists before the EnumWindows scan below.
+        NativeMethods.SendMessage(_progman, 0x052C, new IntPtr(0xD), new IntPtr(0x1));
         NativeMethods.SendMessage(_progman, 0x052C, new IntPtr(0xD), new IntPtr(0x1));
 
         // 3. Walk ALL top-level windows in Z-order (top→bottom) to find:
