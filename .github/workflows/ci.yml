@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2019, windows-2022]
+        os: [windows-latest, windows-2022]
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -24,15 +24,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      # WebView2 is pre-installed on windows-2022 (ships with Edge).
-      # windows-2019 runners do not have it, so install the Evergreen bootstrapper.
-      - name: Install WebView2 (windows-2019 only)
-        if: matrix.os == 'windows-2019'
-        shell: pwsh
-        run: |
-          $installer = "$env:TEMP\webview2.exe"
-          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile $installer
-          Start-Process -FilePath $installer -ArgumentList "/silent /install" -Wait
+      # WebView2 is pre-installed on windows-2022 and windows-latest (ship with Edge).
 
       - name: Restore
         run: dotnet restore src/WorldDesk/WorldDesk.csproj
