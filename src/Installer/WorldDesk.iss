@@ -3,7 +3,21 @@
 #define AppPublisher "yqx1412"
 #define AppURL "https://github.com/yqx1412/worlddesk"
 #define AppExe "WorldDesk.exe"
-#define SrcDir "D:\dev\wallpaper\src\WorldDesk\bin\Release\net8.0-windows10.0.19041.0\win-x64\publish"
+
+; Override these from the CLI:
+;   ISCC /DAppVersion=1.2.0 /DSrcDir=path\to\publish /DOutputDir=path\to\out /DArchLabel=arm64 /DArchMode=arm64
+#ifndef SrcDir
+  #define SrcDir "D:\dev\wallpaper\src\WorldDesk\bin\Release\net8.0-windows10.0.19041.0\win-x64\publish"
+#endif
+#ifndef OutputDir
+  #define OutputDir "D:\dev\wallpaper\src\Installer\out"
+#endif
+#ifndef ArchLabel
+  #define ArchLabel "x64"
+#endif
+#ifndef ArchMode
+  #define ArchMode "x64compatible"
+#endif
 
 [Setup]
 AppId={{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}
@@ -15,14 +29,14 @@ AppUpdatesURL={#AppURL}/releases
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 AllowNoIcons=yes
-OutputDir=D:\dev\wallpaper\src\Installer\out
-OutputBaseFilename=WorldDesk_Setup_{#AppVersion}
+OutputDir={#OutputDir}
+OutputBaseFilename=WorldDesk_Setup_{#AppVersion}_{#ArchLabel}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
 SetupIconFile=SetupIcon.ico
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesInstallIn64BitMode={#ArchMode}
 MinVersion=10.0.19041
 UninstallDisplayIcon={app}\{#AppExe}
 
