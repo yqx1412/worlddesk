@@ -68,3 +68,38 @@ jobs:
         # If it needs the WPF app to be running first, start it here before this step:
         #   Start-Process -FilePath "src/WorldDesk/bin/Release/.../WorldDesk.exe" -PassThru
         #   Start-Sleep -Seconds 5
+
+  smoke:
+    name: Smoke test (windows-latest)
+    runs-on: windows-latest
+    needs: build
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish (framework-dependent, no runtime bundle)
+        run: >
+          dotnet publish src/WorldDesk/WorldDesk.csproj
+          -c Release -r win-x64 --no-self-contained
+          -o smoke-out
+
+      - name: Startup smoke test
+        shell: pwsh
+        run: |
+          $exe = "smoke-out\WorldDesk.exe"
+          Write-Host "Launching $exe ..."
+          $p = Start-Process -FilePath $exe -PassThru
+          Write-Host "PID $($p.Id) started. Waiting 10s..."
+          Start-Sleep 10
+          $p.Refresh()
+          if ($p.HasExited) {
+            throw "App exited after $($p.ExitCode) — startup crash."
+          }
+          Write-Host "App still running after 10s. Smoke test passed."
+          $p.Kill()
+          $p.WaitForExit(5000) | Out-Null
