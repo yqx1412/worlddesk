@@ -141,6 +141,10 @@ async function main() {
       .filter(w => !(SKIP_WEBGPU && w.needsWebGpu));
 
   if (!worlds.length) {
+    if (SKIP_WEBGPU && allWorlds.every(w => w.needsWebGpu)) {
+      console.log('All worlds require WebGPU — skipped in headless mode.');
+      process.exit(0);
+    }
     console.error(`No worlds found in ${ASSETS_DIR}`);
     process.exit(1);
   }
