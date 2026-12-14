@@ -97,7 +97,6 @@ src/
   Branding/           # Source SVG logo files
 tests/
   pw-monitor.mjs      # Playwright FPS monitor (node tests/pw-monitor.mjs)
-PITFALLS.md           # Hard-won implementation notes
 ```
 
 ---
@@ -107,8 +106,6 @@ PITFALLS.md           # Hard-won implementation notes
 - **WebGPU worlds** need a real GPU. Abyssal Garden shows a console warning in headless/VM environments — this is expected.
 - **Desktop icons:** uses the `0x052C` Progman message to attach below the icon layer. On some machines this message does not create a bottom WorkerW; the app falls back to positioning below `SHELLDLL_DefView` inside Progman directly.
 - **Auto-start timing:** the registry entry retries for 10 s waiting for Progman on slow logins.
-
-See [`PITFALLS.md`](PITFALLS.md) for the full list of implementation traps.
 
 ---
 

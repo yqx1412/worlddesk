@@ -12,3 +12,5 @@ src/Installer/*.pfx
 
 tests/node_modules/
 tests/package-lock.json
+
+docs/
