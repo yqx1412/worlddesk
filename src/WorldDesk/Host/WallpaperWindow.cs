@@ -86,6 +86,7 @@ public sealed class WallpaperWindow : Form
             var wv = _controller.CoreWebView2;
             wv.Settings.IsStatusBarEnabled            = false;
             wv.Settings.AreDefaultContextMenusEnabled = false;
+            wv.Settings.IsWebMessageEnabled           = false;  // wallpaper worlds have no message handler
 #if DEBUG
             wv.Settings.AreDevToolsEnabled            = true;
 #else
@@ -137,6 +138,19 @@ code{{background:#1a1a30;padding:2px 7px;border-radius:4px;font-size:11px;color:
             // Security: block pop-ups and deny all permission requests.
             wv.NewWindowRequested    += (_, e) => e.Handled = true;
             wv.PermissionRequested   += (_, e) => e.State = CoreWebView2PermissionState.Deny;
+
+            // Security: block navigation outside the world's own origin / folder.
+            // about: and data: are allowed so NavigateToString (error pages) still works.
+            wv.NavigationStarting += (_, e) =>
+            {
+                if (string.IsNullOrEmpty(e.Uri) ||
+                    e.Uri.StartsWith("about:", StringComparison.OrdinalIgnoreCase) ||
+                    e.Uri.StartsWith("data:",  StringComparison.OrdinalIgnoreCase))
+                    return;
+
+                if (!IsAllowedNavigation(e.Uri, _entry))
+                    e.Cancel = true;
+            };
 
             wv.Navigate(DetailUrl(_entry));
             _input?.SetWebView(wv);
@@ -342,6 +356,31 @@ code{{background:#1a1a30;padding:2px 7px;border-radius:4px;font-size:11px;color:
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Returns true when navigating to <paramref name="newUrl"/> is within the
+    /// world's allowed scope: same folder for local worlds, same origin for URL worlds.
+    /// </summary>
+    static bool IsAllowedNavigation(string newUrl, WorldEntry entry)
+    {
+        if (!Uri.TryCreate(newUrl, UriKind.Absolute, out var nav))
+            return false;
+        if (!Uri.TryCreate(entry.NavigateUrl, UriKind.Absolute, out var origin))
+            return false;
+
+        if (origin.IsFile)
+        {
+            // Local world: stay within the world's own folder.
+            string? folder = Path.GetDirectoryName(origin.LocalPath);
+            return nav.IsFile && folder is not null &&
+                   nav.LocalPath.StartsWith(folder, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // URL world: same origin (scheme + host + port).
+        return nav.Scheme.Equals(origin.Scheme, StringComparison.OrdinalIgnoreCase) &&
+               nav.Host.Equals(origin.Host,   StringComparison.OrdinalIgnoreCase) &&
+               nav.Port == origin.Port;
+    }
 
     /// <summary>
     /// Appends the detail-level query string from world.json (if present).
