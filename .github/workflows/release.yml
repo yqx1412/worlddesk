@@ -5,6 +5,10 @@ on:
     tags:
       - 'v*.*.*'
 
+# Minimal default permissions for all jobs.
+permissions:
+  contents: read
+
 jobs:
   build-installers:
     name: Installer (${{ matrix.arch_label }})
@@ -74,7 +78,7 @@ jobs:
     needs: build-installers
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write   # required to create releases and delete old ones
 
     steps:
       - name: Download x64 installer
@@ -89,8 +93,11 @@ jobs:
           name: installer-arm64
           path: dist/
 
+      # softprops/action-gh-release pinned to commit SHA for supply-chain safety.
+      # To update: find the new SHA at https://github.com/softprops/action-gh-release/releases
+      # then update both the ref and this comment.
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # v2
         with:
           tag_name: ${{ github.ref_name }}
           name: WorldDesk ${{ github.ref_name }}

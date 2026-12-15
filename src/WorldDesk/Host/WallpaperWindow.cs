@@ -86,12 +86,17 @@ public sealed class WallpaperWindow : Form
             var wv = _controller.CoreWebView2;
             wv.Settings.IsStatusBarEnabled            = false;
             wv.Settings.AreDefaultContextMenusEnabled = false;
+#if DEBUG
             wv.Settings.AreDevToolsEnabled            = true;
+#else
+            wv.Settings.AreDevToolsEnabled            = false;
+#endif
             wv.IsMuted                                = _isMuted;
 
             // Base patch: applies on every document creation; includes detail + fps.
             _patchScriptId = await PatchLayer.ApplyAsync(
-                wv, PatchOptions.From(_entry.Meta?.Patch, _settings));
+                wv, PatchOptions.From(_entry.Meta?.Patch, _settings,
+                    trusted: _entry.Source == WorldSource.BuiltIn));
 
             // Key-remap: user-defined binding overrides (e.g. W → R).
             _remapScriptId = await PatchLayer.ApplyKeyRemapAsync(
@@ -125,7 +130,8 @@ code{{background:#1a1a30;padding:2px 7px;border-radius:4px;font-size:11px;color:
                     return;
                 }
                 if (_entry.Meta?.Patch is not { } patch) return;
-                await PatchLayer.ApplyPerNavAsync(wv, PatchOptions.From(patch, _settings));
+                await PatchLayer.ApplyPerNavAsync(wv, PatchOptions.From(patch, _settings,
+                    trusted: _entry.Source == WorldSource.BuiltIn));
             };
 
             // Security: block pop-ups and deny all permission requests.
@@ -197,7 +203,8 @@ code{{background:#1a1a30;padding:2px 7px;border-radius:4px;font-size:11px;color:
                 _patchScriptId = null;
             }
             _patchScriptId = await PatchLayer.ApplyAsync(
-                wv, PatchOptions.From(_entry.Meta?.Patch, _settings));
+                wv, PatchOptions.From(_entry.Meta?.Patch, _settings,
+                    trusted: _entry.Source == WorldSource.BuiltIn));
             wv.Navigate(DetailUrl(_entry));
         }
     }

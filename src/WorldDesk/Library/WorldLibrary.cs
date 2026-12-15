@@ -108,9 +108,16 @@ public sealed class WorldLibrary
 
     /// <summary>
     /// Import from a URL: no download, link-only.
+    /// Only http:// and https:// are accepted; file://, javascript: and other
+    /// schemes are rejected to prevent local-filesystem exposure.
     /// </summary>
     public WorldEntry ImportUrl(string url, string? name = null)
     {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? parsed) ||
+            (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
+            throw new ArgumentException(
+                "Only http:// and https:// URLs are accepted.", nameof(url));
+
         string id    = ShortGuid();
         WorldEntry entry = WorldLoader.FromUrl(url, id, name);
         _entries.Add(entry);

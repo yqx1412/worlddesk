@@ -30,9 +30,14 @@ public static class UpdateChecker
 
     const string ApiUrl = "https://api.github.com/repos/yqx1412/worlddesk/releases/latest";
 
-    /// <summary>Temp file written before exiting for an update; checked on next launch.</summary>
+    /// <summary>
+    /// Flag file written before exiting for an update; checked on the next launch.
+    /// Stored in the app's own data folder so only WorldDesk itself can set it.
+    /// </summary>
     public static readonly string JustUpdatedFlagPath =
-        Path.Combine(Path.GetTempPath(), "WorldDesk_just_updated");
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "WorldDesk", "just_updated");
 
     /// <summary>Running app version (Major.Minor.Build from assembly).</summary>
     public static Version CurrentVersion
@@ -108,6 +113,15 @@ public static class UpdateChecker
                     onStatus($"Downloading… {downloaded * 100 / total}%");
             }
 
+            // Verify the Authenticode signature before running anything.
+            onStatus("Verifying signature…");
+            if (!IsAuthenticodeTrusted(destPath))
+            {
+                try { File.Delete(destPath); } catch { }
+                onStatus("Update aborted: installer signature could not be verified.");
+                return;
+            }
+
             onStatus("Launching installer…");
             var psi = new ProcessStartInfo(destPath)
             {
@@ -122,6 +136,85 @@ public static class UpdateChecker
         catch (Exception ex)
         {
             onStatus($"Update failed: {ex.Message}");
+        }
+    }
+
+    // ── Authenticode verification (WinVerifyTrust) ────────────────────────────
+
+    [DllImport("wintrust.dll", ExactSpelling = true, SetLastError = false)]
+    static extern int WinVerifyTrust(
+        IntPtr hWnd, [In] ref Guid pgActionID, [In] ref WINTRUST_DATA pWVTData);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct WINTRUST_FILE_INFO
+    {
+        public uint   cbStruct;
+        public string pcwszFilePath;
+        public IntPtr hFile;
+        public IntPtr pgKnownSubject;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct WINTRUST_DATA
+    {
+        public uint   cbStruct;
+        public IntPtr pPolicyCallbackData;
+        public IntPtr pSIPClientData;
+        public uint   dwUIChoice;           // 2 = WTD_UI_NONE
+        public uint   fdwRevocationChecks;  // 0x2 = WTD_REVOKE_CHAIN
+        public uint   dwUnionChoice;        // 1 = WTD_CHOICE_FILE
+        public IntPtr pUnion;               // → WINTRUST_FILE_INFO
+        public uint   dwStateAction;        // 0 = WTD_STATEACTION_IGNORE
+        public IntPtr hWVTStateData;
+        public IntPtr pwszURLReference;
+        public uint   dwProvFlags;          // 0x10 = revocation chain excl. root
+        public uint   dwUIContext;
+        public IntPtr pSignatureSettings;
+    }
+
+    /// <summary>
+    /// Returns true when the file has a valid Authenticode signature that chains
+    /// to a trusted root.  Deletes nothing — the caller decides what to do on false.
+    /// </summary>
+    static bool IsAuthenticodeTrusted(string path)
+    {
+        var fi = new WINTRUST_FILE_INFO
+        {
+            cbStruct       = (uint)Marshal.SizeOf<WINTRUST_FILE_INFO>(),
+            pcwszFilePath  = path,
+            hFile          = IntPtr.Zero,
+            pgKnownSubject = IntPtr.Zero,
+        };
+
+        nint pFi = Marshal.AllocHGlobal(Marshal.SizeOf<WINTRUST_FILE_INFO>());
+        try
+        {
+            Marshal.StructureToPtr(fi, pFi, false);
+
+            var wd = new WINTRUST_DATA
+            {
+                cbStruct            = (uint)Marshal.SizeOf<WINTRUST_DATA>(),
+                pPolicyCallbackData = IntPtr.Zero,
+                pSIPClientData      = IntPtr.Zero,
+                dwUIChoice          = 2,           // WTD_UI_NONE
+                fdwRevocationChecks = 0x2,         // WTD_REVOKE_CHAIN: reject revoked certs
+                dwUnionChoice       = 1,           // WTD_CHOICE_FILE
+                pUnion              = pFi,
+                dwStateAction       = 0,           // WTD_STATEACTION_IGNORE
+                hWVTStateData       = IntPtr.Zero,
+                pwszURLReference    = IntPtr.Zero,
+                dwProvFlags         = 0x00000010,  // WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT
+                dwUIContext         = 0,
+                pSignatureSettings  = IntPtr.Zero,
+            };
+
+            // WINTRUST_ACTION_GENERIC_VERIFY_V2
+            var actionId = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
+            return WinVerifyTrust(IntPtr.Zero, ref actionId, ref wd) == 0;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(pFi);
         }
     }
 

@@ -201,8 +201,17 @@ sealed class WorldDeskContext : ApplicationContext
             }),
             psi => _wallpaper.BeginInvoke(() =>
             {
-                // Flag tells the next launch to open the Library window automatically.
-                try { File.WriteAllText(UpdateChecker.JustUpdatedFlagPath, "1"); } catch { }
+                // Ensure the data folder exists before writing the flag.
+                // %LOCALAPPDATA%\WorldDesk\ is created by Settings.Save() on first run,
+                // but the flag write happens just before exit — guard against the edge
+                // case where the app is updated before settings were ever saved.
+                try
+                {
+                    Directory.CreateDirectory(
+                        Path.GetDirectoryName(UpdateChecker.JustUpdatedFlagPath)!);
+                    File.WriteAllText(UpdateChecker.JustUpdatedFlagPath, "1");
+                }
+                catch { }
                 try { File.AppendAllText(
                     Path.Combine(Path.GetTempPath(), "worlddesk_startup.log"),
                     $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] launching installer, flag written={File.Exists(UpdateChecker.JustUpdatedFlagPath)}\n");

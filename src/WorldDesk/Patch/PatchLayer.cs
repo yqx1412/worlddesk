@@ -283,9 +283,12 @@ public sealed record PatchOptions
     /// <summary>
     /// Build PatchOptions from a world.json patch block and optional app settings.
     /// Every absent field falls back to its default (all fixes on, no auto-start).
+    /// <paramref name="trusted"/> must be true for <see cref="AutoStartJs"/> to be
+    /// applied; built-in worlds are trusted, user-imported worlds are not.
     /// </summary>
     public static PatchOptions From(Library.WorldPatch? patch,
-                                    Library.Settings?   settings = null)
+                                    Library.Settings?   settings = null,
+                                    bool                trusted  = false)
     {
         return new PatchOptions
         {
@@ -294,7 +297,9 @@ public sealed record PatchOptions
             FocusGuard      = patch?.FocusGuard      ?? true,
             KeyNameFix      = patch?.KeyNameFix      ?? true,
             AutoStartClick  = patch?.AutoStart?.Click,
-            AutoStartJs     = patch?.AutoStart?.Js,
+            // AutoStartJs executes arbitrary JS via AddScriptToExecuteOnDocumentCreated.
+            // Only allow it for built-in (trusted) worlds; strip it for user imports.
+            AutoStartJs     = trusted ? patch?.AutoStart?.Js : null,
             HideSelectors   = patch?.Hide,
             Detail          = settings?.Detail.ToString().ToLower() ?? "high",
             FpsCap          = (int)(settings?.FpsCap ?? Library.FpsCap.Cap60),

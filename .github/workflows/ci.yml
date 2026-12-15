@@ -7,6 +7,11 @@ on:
     branches: [master]
   workflow_dispatch:
 
+# Minimal default permissions: every job starts read-only.
+# Jobs that need more declare their own permissions block.
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build (${{ matrix.os }})
