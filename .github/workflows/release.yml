@@ -1,0 +1,110 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+jobs:
+  build-installers:
+    name: Installer (${{ matrix.arch_label }})
+    runs-on: windows-latest   # dotnet publish cross-compiles arm64 from x64
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            arch_label: x64
+            arch_mode: x64compatible
+          - rid: win-arm64
+            arch_label: arm64
+            arch_mode: arm64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get version (strip v prefix)
+        id: ver
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}" -replace '^v', ''
+          echo "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish (self-contained)
+        run: |
+          dotnet publish src/WorldDesk/WorldDesk.csproj `
+            -c Release `
+            -r ${{ matrix.rid }} `
+            --self-contained true `
+            -p:PublishSingleFile=false `
+            -p:Version=${{ steps.ver.outputs.version }} `
+            -o publish\${{ matrix.rid }}
+
+      - name: Build EXE installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc  = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          $src   = "${{ github.workspace }}\publish\${{ matrix.rid }}"
+          $out   = "${{ github.workspace }}\installer-out"
+          New-Item -ItemType Directory $out -Force | Out-Null
+
+          & $iscc `
+            /DAppVersion=${{ steps.ver.outputs.version }} `
+            "/DSrcDir=$src" `
+            "/DOutputDir=$out" `
+            /DArchLabel=${{ matrix.arch_label }} `
+            /DArchMode=${{ matrix.arch_mode }} `
+            src\Installer\WorldDesk.iss
+
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.arch_label }}
+          path: installer-out\*.exe
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build-installers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download x64 installer
+        uses: actions/download-artifact@v4
+        with:
+          name: installer-x64
+          path: dist/
+
+      - name: Download arm64 installer
+        uses: actions/download-artifact@v4
+        with:
+          name: installer-arm64
+          path: dist/
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: WorldDesk ${{ github.ref_name }}
+          draft: false
+          generate_release_notes: false
+          files: dist/*.exe
+
+      - name: Delete old releases and tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release list --repo ${{ github.repository }} --limit 50 --json tagName \
+            --jq '.[].tagName' | grep -v "^${{ github.ref_name }}$" | while read tag; do
+            gh release delete "$tag" --repo ${{ github.repository }} --yes 2>/dev/null || true
+            gh api --method DELETE "/repos/${{ github.repository }}/git/refs/tags/$tag" 2>/dev/null || true
+            echo "Cleaned $tag"
+          done
