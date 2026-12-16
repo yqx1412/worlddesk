@@ -142,6 +142,18 @@ jobs:
           generate_release_notes: false
           files: dist/*.exe
 
+  # Runs AFTER the new release is published so there is always at least one
+  # working release available. To add a manual approval gate before deletion,
+  # configure a GitHub Environment with required reviewers and add:
+  #   environment: cleanup-approval
+  cleanup-old-releases:
+    name: Clean up old releases
+    needs: publish-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
       - name: Delete old releases and tags
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -152,3 +164,5 @@ jobs:
             gh api --method DELETE "/repos/${{ github.repository }}/git/refs/tags/$tag" 2>/dev/null || true
             echo "Cleaned $tag"
           done
+
+
