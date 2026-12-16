@@ -13,6 +13,11 @@ jobs:
   build-installers:
     name: Installer (${{ matrix.arch_label }})
     runs-on: windows-latest   # dotnet publish cross-compiles arm64 from x64
+    # Expose whether code-signing secrets are present so steps can gate on
+    # env.HAS_CODESIGN instead of `secrets.*` in an `if:` (secrets context is
+    # not allowed in step-level `if` expressions by GitHub's schema validator).
+    env:
+      HAS_CODESIGN: ${{ secrets.CODESIGN_PFX != '' && 'true' || 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -69,7 +74,7 @@ jobs:
 
       - name: Sign installer
         # Skipped if CODESIGN_PFX is not configured; builds without a cert still work.
-        if: ${{ secrets.CODESIGN_PFX != '' }}
+        if: env.HAS_CODESIGN == 'true'
         shell: pwsh
         env:
           CODESIGN_PFX:      ${{ secrets.CODESIGN_PFX }}
