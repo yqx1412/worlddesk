@@ -118,7 +118,7 @@ public static class UpdateChecker
             if (!IsAuthenticodeTrusted(destPath))
             {
                 try { File.Delete(destPath); } catch { }
-                onStatus("Update aborted: installer signature is invalid. The file may have been tampered with.");
+                onStatus($"Update aborted: installer signature is invalid (hr=0x{hr:X8}). The file may have been tampered with.");
                 return;
             }
 
@@ -218,6 +218,7 @@ public static class UpdateChecker
             // unchecked 0x800B0100 = TRUST_E_NOSIGNATURE — unsigned; allow unsigned builds ✓
             // anything else    = bad/tampered signature  — block ✗
             const int TRUST_E_NOSIGNATURE = unchecked((int)0x800B0100);
+            System.Diagnostics.Debug.WriteLine($"[UpdateChecker] WinVerifyTrust hr=0x{(uint)hr:X8} path={path}");
             return hr == 0 || hr == TRUST_E_NOSIGNATURE;
         }
         finally
