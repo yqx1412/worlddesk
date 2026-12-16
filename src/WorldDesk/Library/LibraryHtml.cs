@@ -372,7 +372,7 @@ public static class LibraryHtml
         .card{background:#13131f;border-radius:9px;border:1.5px solid transparent;cursor:pointer;transition:border-color .12s,transform .1s,box-shadow .12s;overflow:hidden;}
         .card:hover{border-color:#3730a3;transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.55);}
         .card.on{border-color:#6366f1;box-shadow:0 0 0 1px #6366f1,0 6px 16px rgba(99,102,241,.22);}
-        .th{width:100%;aspect-ratio:16/9;background:linear-gradient(135deg,#1e1e30,#0d0d1a);overflow:hidden;}
+        .th{width:100%;aspect-ratio:16/9;background:linear-gradient(135deg,#1e1e30,#0d0d1a);overflow:hidden;position:relative;}
         .th img{width:100%;height:100%;object-fit:cover;display:block;}
         .th-ph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:2rem;opacity:.18;}
         .info{padding:7px 10px 8px;display:flex;align-items:center;gap:5px;}
@@ -383,8 +383,8 @@ public static class LibraryHtml
         .ck-warn{background:#78350f33;color:#fb923c;border:1px solid #78350f55;}
         .ck-fail{background:#7f1d1d33;color:#f87171;border:1px solid #7f1d1d55;}
         .ck-pend{background:#1e293b;color:#64748b;border:1px solid #334155;}
-        .rm{display:none;background:none;border:none;color:#475569;font-size:11px;cursor:pointer;padding:1px 2px;line-height:1;}
-        .card:hover .rm{display:block;}.rm:hover{color:#ef4444;}
+        .rm{display:none;position:absolute;top:.3rem;right:.3rem;background:rgba(0,0,0,.55);border:none;border-radius:50%;color:#94a3b8;width:1.4rem;height:1.4rem;font-size:.6rem;cursor:pointer;padding:0;line-height:1.4rem;text-align:center;backdrop-filter:blur(2px);}
+        .card:hover .rm{display:block;}.rm:hover{background:rgba(239,68,68,.8);color:#fff;}
         .kbtn{display:none;background:none;border:none;color:#475569;font-size:12px;cursor:pointer;padding:1px 3px;line-height:1;flex-shrink:0;}
         .card:hover .kbtn{display:block;}.kbtn:hover{color:#a5b4fc;}
         .mbg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:200;align-items:center;justify-content:center;}
@@ -447,7 +447,13 @@ public static class LibraryHtml
         .upd-btn-later{background:none;border:1px solid #2a2a40;color:#64748b;font:inherit;font-size:.8rem;padding:.5rem .9rem;border-radius:6px;cursor:pointer;transition:border-color .12s;}
         .upd-btn-later:hover{border-color:#4a4a60;color:#94a3b8;}
         #updStatus{font-size:.72rem;color:#7c7cac;margin-top:8px;text-align:center;min-height:14px;}
+        /* toast */
+        #toast{position:fixed;top:-64px;left:50%;transform:translateX(-50%);background:#166534;color:#bbf7d0;font-size:.78rem;font-weight:600;padding:.45rem .75rem .45rem 1.1rem;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.45);white-space:nowrap;pointer-events:auto;transition:top .22s cubic-bezier(.22,1,.36,1),opacity .18s;opacity:0;z-index:1100;display:flex;align-items:center;gap:.6rem;}
+        #toast.show{top:14px;opacity:1;}
+        #toast-close{background:none;border:none;color:#bbf7d0;font-size:.85rem;line-height:1;cursor:pointer;padding:0 2px;opacity:.7;}
+        #toast-close:hover{opacity:1;}
         </style></head><body>
+        <div id="toast"><span id="toast-msg"></span><button id="toast-close" onclick="dismissToast()">&#x2715;</button></div>
         <nav>
           <div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48"><defs><radialGradient id="hsg" cx="38%" cy="32%" r="65%"><stop offset="0%" stop-color="#818cf8"/><stop offset="45%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#1e1b4b"/></radialGradient><clipPath id="hsc"><circle cx="24" cy="24" r="18"/></clipPath></defs><circle cx="24" cy="24" r="18" fill="url(#hsg)"/><ellipse cx="24" cy="24" rx="18" ry="5.5" fill="none" stroke="#a5b4fc" stroke-width=".7" opacity=".40" clip-path="url(#hsc)"/><ellipse cx="24" cy="24" rx="18" ry="11" fill="none" stroke="#a5b4fc" stroke-width=".7" opacity=".24" clip-path="url(#hsc)"/><line x1="24" y1="6" x2="24" y2="42" stroke="#a5b4fc" stroke-width=".7" opacity=".33" clip-path="url(#hsc)"/><line x1="6" y1="24" x2="42" y2="24" stroke="#a5b4fc" stroke-width=".7" opacity=".33" clip-path="url(#hsc)"/><ellipse cx="19" cy="18" rx="6" ry="4" fill="white" opacity=".12"/><text x="52" y="20" font-family="'Segoe UI',system-ui,sans-serif" font-size="17" font-weight="800" letter-spacing="-.01em" fill="#e2e8f0">World</text><text x="52" y="39" font-family="'Segoe UI',system-ui,sans-serif" font-size="17" font-weight="800" letter-spacing="-.01em" fill="#818cf8">Desk</text></svg></div>
           <button class="nav-btn on" id="nl" onclick="showView('library')"><span class="ic">&#127760;</span>Library</button>
