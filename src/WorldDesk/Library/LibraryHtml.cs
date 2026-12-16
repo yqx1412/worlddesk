@@ -190,10 +190,22 @@ public static class LibraryHtml
         }
         .empty h3{font-size:.92rem;font-weight:500;margin-bottom:.3rem;color:#3d4e63;}
         .empty p{font-size:.78rem;}
+        /* toast */
+        #toast{
+          position:fixed;top:-56px;left:50%;transform:translateX(-50%);
+          background:#166534;color:#bbf7d0;
+          font-size:.78rem;font-weight:600;padding:.45rem 1.1rem;
+          border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.45);
+          white-space:nowrap;pointer-events:none;
+          transition:top .22s cubic-bezier(.22,1,.36,1),opacity .18s;
+          opacity:0;z-index:999;
+        }
+        #toast.show{top:52px;opacity:1;}
         </style>
         </head>
         <body>
 
+        <div id="toast">Saved ✓</div>
         <div class="hdr">
           <span class="logo">&#127758; WorldDesk</span>
           <div class="tabs">
@@ -483,7 +495,6 @@ public static class LibraryHtml
             </div>
             <div class="sfooter">
               <button class="btn btn-p" onclick="saveSettings()">Save</button>
-              <span id="savToast" style="opacity:0;margin-left:10px;font-size:13px;color:#86efac;transition:opacity 0.3s;">Saved ✓</span>
             </div>
           </div>
           <div class="view" id="v-about">
@@ -618,9 +629,15 @@ public static class LibraryHtml
             mute:document.getElementById('chkMute').checked,
             hideTaskbarInPlayMode:document.getElementById('chkHideTaskbar').checked,
           }});
-          var t=document.getElementById('savToast');
-          t.style.opacity='1';
-          setTimeout(function(){t.style.opacity='0';},2000);
+          showToast('Settings saved');
+        }
+        var _toastTimer=null;
+        function showToast(msg){
+          var t=document.getElementById('toast');
+          t.textContent=msg+' \u2713';
+          if(_toastTimer)clearTimeout(_toastTimer);
+          t.classList.add('show');
+          _toastTimer=setTimeout(function(){t.classList.remove('show');_toastTimer=null;},2200);
         }
         window.chrome.webview.addEventListener('message',function(ev){
           var m=JSON.parse(ev.data);
@@ -811,8 +828,9 @@ public static class LibraryHtml
             btn.classList.toggle('modified',isMod&&!fromTpl);btn.classList.toggle('tpl',!!fromTpl);
           });
           var b=document.getElementById('btnSaveKeys');
-          var prev=b.textContent;b.textContent='Default saved ?';b.style.background='#166534';
+          var prev=b.textContent;b.textContent='Default saved';b.style.background='#166534';
           setTimeout(function(){b.textContent=prev;b.style.background='';},1500);
+          showToast('Default keys saved');
         }
         function loadTemplate(){
           if(!Object.keys(keyTemplate).length)return;
@@ -852,8 +870,9 @@ public static class LibraryHtml
             btn.classList.toggle('modified',btn.dataset.code!==btn.dataset.default);
           });
           var btn2=document.getElementById('btnSaveKeys');
-          btn2.textContent='Saved ?';btn2.style.background='#166534';
+          btn2.textContent='Saved';btn2.style.background='#166534';
           setTimeout(function(){btn2.textContent='Save';btn2.style.background='';},1500);
+          showToast('Key bindings saved');
         }
         function closeKeys(){document.getElementById('mbg').classList.remove('vis');keysWorldId=null;if(_cap)_cancelCap();}
         </script>
