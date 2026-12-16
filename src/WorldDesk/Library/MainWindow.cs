@@ -229,11 +229,20 @@ public sealed class MainWindow : Form
                 if (!string.IsNullOrWhiteSpace(msg.Data))
                     Invoke(() =>
                     {
-                        var ie = _library.ImportUrl(msg.Data!);
-                        _activeWorldId = ie.Id;
-                        WorldSelected?.Invoke(ie);
-                        RefreshWorlds();
-                        _ = RunCheckAsync(ie);
+                        try
+                        {
+                            var ie = _library.ImportUrl(msg.Data!);
+                            _activeWorldId = ie.Id;
+                            WorldSelected?.Invoke(ie);
+                            RefreshWorlds();
+                            SwitchToImported();
+                            _ = RunCheckAsync(ie);
+                        }
+                        catch (ArgumentException ex)
+                        {
+                            MessageBox.Show(this, ex.Message, "Invalid URL",
+                                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        }
                     });
                 break;
 
@@ -332,34 +341,66 @@ public sealed class MainWindow : Form
         catch { }
     }
 
-    void HandleImportFile()
+    void SwitchToImported()
     {
-        using var dlg = new OpenFileDialog
+        if (_controller?.CoreWebView2 is { } wv)
+            wv.PostWebMessageAsString("{\"type\":\"switchTab\",\"tab\":\"mine\"}");
+    }
+
+    async void HandleImportFile()
+    {
+        string? htmlFilePath;
+        using (var dlg = new OpenFileDialog
         {
             Title  = "Import world (HTML file)",
             Filter = "HTML files|*.html;*.htm|All files|*.*",
-        };
-        if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        var e2 = _library.ImportHtmlFile(dlg.FileName);
-        _activeWorldId = e2.Id;
-        WorldSelected?.Invoke(e2);
-        RefreshWorlds();
-        _ = RunCheckAsync(e2);
+        })
+        {
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            htmlFilePath = dlg.FileName;
+        }
+        try
+        {
+            var e2 = await Task.Run(() => _library.ImportHtmlFile(htmlFilePath));
+            _activeWorldId = e2.Id;
+            WorldSelected?.Invoke(e2);
+            RefreshWorlds();
+            SwitchToImported();
+            _ = RunCheckAsync(e2);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Import failed",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
-    void HandleImportFolder()
+    async void HandleImportFolder()
     {
-        using var dlg = new FolderBrowserDialog
+        string? folderPath;
+        using (var dlg = new FolderBrowserDialog
         {
             Description            = "Select a world folder",
             UseDescriptionForTitle = true,
-        };
-        if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        var e2 = _library.ImportFolder(dlg.SelectedPath);
-        _activeWorldId = e2.Id;
-        WorldSelected?.Invoke(e2);
-        RefreshWorlds();
-        _ = RunCheckAsync(e2);
+        })
+        {
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            folderPath = dlg.SelectedPath;
+        }
+        try
+        {
+            var e2 = await Task.Run(() => _library.ImportFolder(folderPath));
+            _activeWorldId = e2.Id;
+            WorldSelected?.Invoke(e2);
+            RefreshWorlds();
+            SwitchToImported();
+            _ = RunCheckAsync(e2);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Import failed",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     // ── Types ─────────────────────────────────────────────────────────────────

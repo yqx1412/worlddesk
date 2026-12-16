@@ -19,9 +19,9 @@ public sealed class WorldJson
     [JsonPropertyName("controls")] public Dictionary<string, string>? Controls { get; init; }
     [JsonPropertyName("extraCapture")] public string[]? ExtraCapture { get; init; }
     /// <summary>User key-binding overrides: action-id → DOM code (e.g. "move.forward" → "KeyW").</summary>
-    [JsonPropertyName("keyBindings")] public Dictionary<string, string>? KeyBindings { get; init; }
+    [JsonPropertyName("keyBindings")] public Dictionary<string, string>? KeyBindings { get; set; }
     /// <summary>Per-world mouse-look sensitivity override (e.g. 0.003). Null = use global setting.</summary>
-    [JsonPropertyName("sensitivity")] public float? Sensitivity { get; init; }
+    [JsonPropertyName("sensitivity")] public float? Sensitivity { get; set; }
     [JsonPropertyName("patch")]    public WorldPatch?   Patch    { get; init; }
     [JsonPropertyName("detail")]   public WorldDetail?  Detail   { get; init; }
 }

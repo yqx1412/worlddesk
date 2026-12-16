@@ -343,7 +343,8 @@ public sealed class WorldLibrary
                 bindings[action] = key;
         }
         if (bindings.Count == 0) return;
-        SaveKeyBindings(entry.Id, bindings);
+        // Applied in-memory only; persisted to disk only when user explicitly saves.
+        entry.Meta.KeyBindings = bindings;
     }
 
     /// <summary>
@@ -353,14 +354,11 @@ public sealed class WorldLibrary
     /// </summary>
     void SeedSensitivityIfAbsent(WorldEntry entry)
     {
-        if (entry.Meta?.Sensitivity != null) return; // world.json already has one
-        if (entry.FolderPath == null) return;        // URL world — no disk
+        if (entry.Meta?.Sensitivity != null) return;
         float seed = LoadTemplateSensitivity() ?? 0.006f;
-        SaveKeyBindingsAndSensitivity(
-            entry.Id,
-            entry.Meta?.KeyBindings ?? new Dictionary<string, string>(),
-            seed,
-            applySensitivity: true);
+        // Applied in-memory only; persisted to disk only when user explicitly saves.
+        if (entry.Meta == null) entry.Meta = new WorldJson();
+        entry.Meta.Sensitivity = seed;
     }
 
     static string ShortGuid() => Guid.NewGuid().ToString("N")[..8];

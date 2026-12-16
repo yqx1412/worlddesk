@@ -45,7 +45,7 @@ public static class ImportChecker
             ShowInTaskbar   = false,
             FormBorderStyle = FormBorderStyle.None,
         };
-        ghost.Show();   // creates HWND; it is fully off-screen
+        ghost.Handle.ToInt64(); // force HWND creation without showing the window
 
         CoreWebView2Controller? ctrl = null;
         try
@@ -87,6 +87,7 @@ public static class ImportChecker
             }
             catch { /* ignore malformed messages */ }
         };
+        wv.NewWindowRequested  += (_, e) => e.Handled = true; // block popups from online pages
 
         wv.Navigate(entry.NavigateUrl);
 

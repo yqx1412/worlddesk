@@ -623,6 +623,7 @@ public static class LibraryHtml
           var m=JSON.parse(ev.data);
           if(m.type==='init'){worlds=m.worlds;activeId=m.activeId;keyTemplate=m.keyTemplate||{};keyTemplateSensitivity=m.keyTemplateSensitivity||null;render();}
           else if(m.type==='showView'){showView(m.view);}
+          else if(m.type==='switchTab'){libTab(m.tab);}
           else if(m.type==='updateAvailable'){
             document.getElementById('updPanel').classList.add('vis');
             document.getElementById('updVer').textContent=m.version;
@@ -699,10 +700,10 @@ public static class LibraryHtml
           if(code==='ShiftLeft'||code==='ShiftRight')return 'Shift';
           if(code==='ControlLeft'||code==='ControlRight')return 'Ctrl';
           if(code==='AltLeft'||code==='AltRight')return 'Alt';
-          if(code==='ArrowLeft')return '?';
-          if(code==='ArrowRight')return '?';
-          if(code==='ArrowUp')return '?';
-          if(code==='ArrowDown')return '?';
+          if(code==='ArrowLeft')return '\u2190';
+          if(code==='ArrowRight')return '\u2192';
+          if(code==='ArrowUp')return '\u2191';
+          if(code==='ArrowDown')return '\u2193';
           return code;
         }
         function keyEventToCode(ev){
