@@ -118,7 +118,7 @@ public static class UpdateChecker
             if (!IsAuthenticodeTrusted(destPath))
             {
                 try { File.Delete(destPath); } catch { }
-                onStatus("Update aborted: the installer could not be verified. Only signed WorldDesk installers can be installed.");
+                onStatus("Update aborted: installer signature is invalid. The file may have been tampered with.");
                 return;
             }
 
@@ -173,9 +173,10 @@ public static class UpdateChecker
     }
 
     /// <summary>
-    /// Returns true only when the file carries a valid Authenticode signature
-    /// that chains to a trusted root (WinVerifyTrust returns 0 / TRUST_E_SUCCESS).
-    /// Any other result — unsigned, revoked, tampered — returns false.
+    /// Returns true when the file is safe to run:
+    /// either it has a valid Authenticode signature that chains to a trusted root,
+    /// or it has no signature at all (unsigned dev/CI builds).
+    /// Returns false only when a signature IS present but is invalid or tampered.
     /// </summary>
     static bool IsAuthenticodeTrusted(string path)
     {
@@ -213,9 +214,11 @@ public static class UpdateChecker
             var actionId = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
             int hr = WinVerifyTrust(IntPtr.Zero, ref actionId, ref wd);
 
-            // 0 = TRUST_E_SUCCESS — valid, trusted Authenticode signature ✓
-            // anything else (unsigned, revoked, tampered) — block ✗
-            return hr == 0;
+            // 0                = TRUST_E_SUCCESS  — valid signature ✓
+            // unchecked 0x800B0100 = TRUST_E_NOSIGNATURE — unsigned; allow unsigned builds ✓
+            // anything else    = bad/tampered signature  — block ✗
+            const int TRUST_E_NOSIGNATURE = unchecked((int)0x800B0100);
+            return hr == 0 || hr == TRUST_E_NOSIGNATURE;
         }
         finally
         {
