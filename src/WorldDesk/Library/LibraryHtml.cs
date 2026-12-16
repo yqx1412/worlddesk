@@ -147,7 +147,7 @@ public static class LibraryHtml
         .th{
           width:100%;aspect-ratio:16/9;
           background:linear-gradient(135deg,#1e1e30 0%,#0d0d1a 100%);
-          overflow:hidden;
+          overflow:hidden;position:relative;
         }
         .th img{width:100%;height:100%;object-fit:cover;display:block;}
         .th-ph{
@@ -174,13 +174,16 @@ public static class LibraryHtml
         .ck-warn{background:#78350f33;color:#fb923c;border:1px solid #78350f66;}
         .ck-fail{background:#7f1d1d33;color:#f87171;border:1px solid #7f1d1d66;}
         .ck-pend{background:#1e293b;  color:#64748b;border:1px solid #334155;}
-        /* remove button */
+        /* remove button -- overlaid on thumbnail top-right corner */
         .rm{
-          display:none;background:none;border:none;color:#475569;
-          font-size:.7rem;cursor:pointer;padding:.08rem .14rem;line-height:1;flex-shrink:0;
+          display:none;position:absolute;top:.3rem;right:.3rem;
+          background:rgba(0,0,0,.55);border:none;border-radius:50%;
+          color:#94a3b8;width:1.4rem;height:1.4rem;
+          font-size:.6rem;cursor:pointer;padding:0;line-height:1.4rem;text-align:center;
+          backdrop-filter:blur(2px);
         }
         .card:hover .rm{display:block;}
-        .rm:hover{color:#ef4444;}
+        .rm:hover{background:rgba(239,68,68,.8);color:#fff;}
         /* empty state */
         .empty{
           grid-column:1/-1;text-align:center;padding:3rem 1rem;color:#2d3748;
@@ -283,8 +286,8 @@ public static class LibraryHtml
             ? '<button class="rm" title="Remove" onclick="rmWorld(event,\''+esc(w.id)+'\')">&#10005;</button>'
             : '';
           return '<div class="card'+(w.id===activeId?' on':'')+'" onclick="selWorld(\''+esc(w.id)+'\')">'
-            + '<div class="th">'+th+'</div>'
-            + '<div class="info"><span class="nm">'+esc(w.name)+'</span>'+gp+ck+rm+'</div>'
+            + '<div class="th">'+th+rm+'</div>'
+            + '<div class="info"><span class="nm">'+esc(w.name)+'</span>'+gp+ck+'</div>'
             + '</div>';
         }
 
@@ -588,7 +591,7 @@ public static class LibraryHtml
           var rm=w.source!=='BuiltIn'?'<button class="rm" title="Remove" onclick="rmWorld(event,\''+esc(w.id)+'\')">&#10005;</button>':'';
           var kb=w.hasFolder?'<button class="kbtn" title="Configure keys" onclick="openKeys(event,\''+esc(w.id)+'\')">&#9000;</button>':'';
           return '<div class="card'+(w.id===activeId?' on':'')+'" onclick="selWorld(\''+esc(w.id)+'\')">'
-            +'<div class="th">'+th+'</div><div class="info"><span class="nm">'+esc(w.name)+'</span>'+gp+ck+rm+kb+'</div></div>';
+            +'<div class="th">'+th+rm+'</div><div class="info"><span class="nm">'+esc(w.name)+'</span>'+gp+ck+kb+'</div></div>';
         }
         function render(){
           var f=worlds.filter(function(w){return libFilter==='builtin'?w.source==='BuiltIn':w.source!=='BuiltIn';});
