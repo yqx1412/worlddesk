@@ -338,6 +338,8 @@ public sealed class MainWindow : Form
         {
             var r = await ImportChecker.RunAsync(entry, _env);
             _checks[entry.Id] = r;
+            if (r.ThumbPath != null)
+                _library.SetThumbPath(entry.Id, r.ThumbPath);
             RefreshWorlds();
         }
         catch { }
@@ -361,9 +363,13 @@ public sealed class MainWindow : Form
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
             htmlFilePath = dlg.FileName;
         }
+        // Suggest the filename (without extension) as the world name.
+        string suggested = Path.GetFileNameWithoutExtension(htmlFilePath);
+        string? name = PromptName(this, suggested);
+        if (name == null) return; // user cancelled
         try
         {
-            var e2 = await Task.Run(() => _library.ImportHtmlFile(htmlFilePath));
+            var e2 = await Task.Run(() => _library.ImportHtmlFile(htmlFilePath, name));
             _activeWorldId = e2.Id;
             WorldSelected?.Invoke(e2);
             RefreshWorlds();
@@ -391,9 +397,14 @@ public sealed class MainWindow : Form
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
             folderPath = dlg.SelectedPath;
         }
+        // Suggest the folder's leaf name as the world name.
+        string suggested = Path.GetFileName(folderPath.TrimEnd(
+            Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        string? name = PromptName(this, suggested);
+        if (name == null) return; // user cancelled
         try
         {
-            var e2 = await Task.Run(() => _library.ImportFolder(folderPath));
+            var e2 = await Task.Run(() => _library.ImportFolder(folderPath, name));
             _activeWorldId = e2.Id;
             WorldSelected?.Invoke(e2);
             RefreshWorlds();
@@ -427,6 +438,38 @@ public sealed class MainWindow : Form
         [property: JsonPropertyName("extraCapture")] string[]? ExtraCapture = null,
         [property: JsonPropertyName("keyBindings")]  Dictionary<string,string>? KeyBindings = null,
         [property: JsonPropertyName("s")]            SettingsPayload? S     = null);
+
+    // ── Name prompt ───────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Shows a small dialog asking the user to name a world.
+    /// Returns the trimmed name, or null if the user cancelled.
+    /// An empty submission falls back to <paramref name="defaultValue"/>.
+    /// </summary>
+    static string? PromptName(IWin32Window owner, string defaultValue)
+    {
+        using var dlg = new Form
+        {
+            Text            = "Name this world",
+            Width           = 340,
+            Height          = 132,
+            MinimizeBox     = false,
+            MaximizeBox     = false,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition   = FormStartPosition.CenterParent,
+        };
+        var lbl = new Label   { Text = "Name:", Left = 12, Top = 15, Width = 42, Height = 20, TextAlign = System.Drawing.ContentAlignment.MiddleLeft };
+        var txt = new TextBox { Left = 56, Top = 13, Width = 254, Text = defaultValue };
+        txt.SelectAll();
+        var ok  = new Button  { Text = "Add",    Left = 150, Top = 50, Width = 76, DialogResult = DialogResult.OK };
+        var can = new Button  { Text = "Cancel", Left = 234, Top = 50, Width = 76, DialogResult = DialogResult.Cancel };
+        dlg.Controls.AddRange(new Control[] { lbl, txt, ok, can });
+        dlg.AcceptButton = ok;
+        dlg.CancelButton = can;
+        if (dlg.ShowDialog(owner) != DialogResult.OK) return null;
+        string name = txt.Text.Trim();
+        return name.Length > 0 ? name : defaultValue;
+    }
 
     // ── HTML ──────────────────────────────────────────────────────────────────
 

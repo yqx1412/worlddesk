@@ -75,12 +75,12 @@ public sealed class WorldLibrary
     /// <summary>
     /// Import from a folder: copies the whole folder into the data directory.
     /// </summary>
-    public WorldEntry ImportFolder(string sourceFolderPath)
+    public WorldEntry ImportFolder(string sourceFolderPath, string? name = null)
     {
         string id   = ShortGuid();
         string dest = Path.Combine(ImportRoot, id);
         CopyDirectory(sourceFolderPath, dest);
-        WorldEntry entry = WorldLoader.FromFolder(dest, WorldSource.ImportedFolder, id);
+        WorldEntry entry = WorldLoader.FromFolder(dest, WorldSource.ImportedFolder, id, name);
         _entries.Add(entry);
         ApplyTemplateIfNew(entry);
         SeedSensitivityIfAbsent(entry);
@@ -89,16 +89,25 @@ public sealed class WorldLibrary
     }
 
     /// <summary>
+    /// Update the thumbnail path for an imported world (called after the checker captures one).
+    /// </summary>
+    public void SetThumbPath(string id, string thumbPath)
+    {
+        WorldEntry? entry = _entries.FirstOrDefault(e => e.Id == id);
+        if (entry != null) entry.ThumbPath = thumbPath;
+    }
+
+    /// <summary>
     /// Import from a single HTML file: copies its parent folder into the data directory.
     /// </summary>
-    public WorldEntry ImportHtmlFile(string htmlFilePath)
+    public WorldEntry ImportHtmlFile(string htmlFilePath, string? name = null)
     {
         string id      = ShortGuid();
         string dest    = Path.Combine(ImportRoot, id);
         string srcDir  = Path.GetDirectoryName(htmlFilePath)!;
         CopyDirectory(srcDir, dest);
         string destHtml = Path.Combine(dest, Path.GetFileName(htmlFilePath));
-        WorldEntry entry = WorldLoader.FromHtmlFile(destHtml, WorldSource.ImportedFolder, id);
+        WorldEntry entry = WorldLoader.FromHtmlFile(destHtml, WorldSource.ImportedFolder, id, name);
         _entries.Add(entry);
         ApplyTemplateIfNew(entry);
         SeedSensitivityIfAbsent(entry);

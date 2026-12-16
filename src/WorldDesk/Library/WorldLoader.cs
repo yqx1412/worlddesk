@@ -19,7 +19,7 @@ public static class WorldLoader
     /// <param name="id">
     /// ID to stamp on the entry. When null, uses the folder's leaf name.
     /// </param>
-    public static WorldEntry FromFolder(string folderPath, WorldSource source, string? id = null)
+    public static WorldEntry FromFolder(string folderPath, WorldSource source, string? id = null, string? displayName = null)
     {
         WorldJson? meta = ReadWorldJson(folderPath);
 
@@ -39,7 +39,7 @@ public static class WorldLoader
         return new WorldEntry
         {
             Id          = resolvedId,
-            Name        = meta?.Name ?? resolvedId,
+            Name        = meta?.Name ?? displayName ?? resolvedId,
             Source      = source,
             FolderPath  = folderPath,
             NavigateUrl = new Uri(entryPath).AbsoluteUri,
@@ -51,7 +51,7 @@ public static class WorldLoader
     /// <summary>
     /// Load from a single HTML file. Looks for world.json in the same directory.
     /// </summary>
-    public static WorldEntry FromHtmlFile(string htmlFilePath, WorldSource source, string? id = null)
+    public static WorldEntry FromHtmlFile(string htmlFilePath, WorldSource source, string? id = null, string? displayName = null)
     {
         string folder = Path.GetDirectoryName(htmlFilePath)!;
         WorldJson? meta = ReadWorldJson(folder);
@@ -61,7 +61,7 @@ public static class WorldLoader
         return new WorldEntry
         {
             Id          = resolvedId,
-            Name        = meta?.Name ?? resolvedId,
+            Name        = meta?.Name ?? displayName ?? resolvedId,
             Source      = source,
             FolderPath  = folder,
             NavigateUrl = new Uri(htmlFilePath).AbsoluteUri,

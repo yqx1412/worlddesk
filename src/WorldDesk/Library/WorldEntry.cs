@@ -28,7 +28,7 @@ public sealed class WorldEntry
     public required string      NavigateUrl { get; init; }
 
     /// <summary>Absolute path to thumb.jpg / thumb.png, or null if none found.</summary>
-    public string?              ThumbPath   { get; init; }
+    public string?              ThumbPath   { get; internal set; }
 
     /// <summary>Parsed world.json, or null if the world has no world.json.</summary>
     public WorldJson?           Meta        { get; internal set; }

@@ -13,7 +13,8 @@ public sealed record CheckResult(
     string Reason,
     bool   WebGpuFound,
     int    Errors,
-    double Fps);
+    double Fps,
+    string? ThumbPath = null);
 
 /// <summary>
 /// Loads a world in a hidden off-screen WebView2, measures WebGPU support,
@@ -101,7 +102,35 @@ public static class ImportChecker
         bool got = await Task.WhenAny(chkTcs.Task, Task.Delay(remaining)) == chkTcs.Task;
         if (!got) return Fail("No rendering in 20 s — page may need user interaction");
 
-        return BuildVerdict(chkTcs.Task.Result);
+        CheckResult result = BuildVerdict(chkTcs.Task.Result);
+
+        // Capture thumbnail if the world has a local folder.
+        if (entry.FolderPath != null)
+        {
+            string? thumbPath = await CaptureThumbAsync(wv, entry.FolderPath);
+            if (thumbPath != null) result = result with { ThumbPath = thumbPath };
+        }
+
+        return result;
+    }
+
+    // ── Thumbnail capture ────────────────────────────────────────────────────
+
+    static async Task<string?> CaptureThumbAsync(CoreWebView2 wv, string folderPath)
+    {
+        try
+        {
+            string path = Path.Combine(folderPath, "thumb.jpg");
+            using var ms = new System.IO.MemoryStream();
+            await wv.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, ms);
+            if (ms.Length > 0)
+            {
+                await System.IO.File.WriteAllBytesAsync(path, ms.ToArray());
+                return path;
+            }
+        }
+        catch { /* thumbnail is optional — never fail the check over it */ }
+        return null;
     }
 
     // ── Verdict builder ──────────────────────────────────────────────────────
