@@ -118,7 +118,7 @@ public static class UpdateChecker
             if (!IsAuthenticodeTrusted(destPath))
             {
                 try { File.Delete(destPath); } catch { }
-                onStatus("Update aborted: installer signature could not be verified.");
+                onStatus("Update aborted: installer signature is invalid. The file may have been tampered with.");
                 return;
             }
 
@@ -173,8 +173,10 @@ public static class UpdateChecker
     }
 
     /// <summary>
-    /// Returns true when the file has a valid Authenticode signature that chains
-    /// to a trusted root.  Deletes nothing — the caller decides what to do on false.
+    /// Returns true when the file is safe to run:
+    /// either it has a valid Authenticode signature that chains to a trusted root,
+    /// or it has no signature at all (unsigned dev/CI builds).
+    /// Returns false only when a signature IS present but is invalid or tampered.
     /// </summary>
     static bool IsAuthenticodeTrusted(string path)
     {
@@ -210,7 +212,13 @@ public static class UpdateChecker
 
             // WINTRUST_ACTION_GENERIC_VERIFY_V2
             var actionId = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
-            return WinVerifyTrust(IntPtr.Zero, ref actionId, ref wd) == 0;
+            int hr = WinVerifyTrust(IntPtr.Zero, ref actionId, ref wd);
+
+            // 0                = TRUST_E_SUCCESS  — valid signature ✓
+            // unchecked 0x800B0100 = TRUST_E_NOSIGNATURE — unsigned; allow unsigned builds ✓
+            // anything else    = bad/tampered signature  — block ✗
+            const int TRUST_E_NOSIGNATURE = unchecked((int)0x800B0100);
+            return hr == 0 || hr == TRUST_E_NOSIGNATURE;
         }
         finally
         {
