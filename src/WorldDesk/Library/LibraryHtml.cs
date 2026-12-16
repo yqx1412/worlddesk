@@ -192,20 +192,27 @@ public static class LibraryHtml
         .empty p{font-size:.78rem;}
         /* toast */
         #toast{
-          position:fixed;top:-56px;left:50%;transform:translateX(-50%);
+          position:fixed;top:-64px;left:50%;transform:translateX(-50%);
           background:#166534;color:#bbf7d0;
-          font-size:.78rem;font-weight:600;padding:.45rem 1.1rem;
+          font-size:.78rem;font-weight:600;padding:.45rem .75rem .45rem 1.1rem;
           border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.45);
-          white-space:nowrap;pointer-events:none;
+          white-space:nowrap;pointer-events:auto;
           transition:top .22s cubic-bezier(.22,1,.36,1),opacity .18s;
           opacity:0;z-index:999;
+          display:flex;align-items:center;gap:.6rem;
         }
         #toast.show{top:52px;opacity:1;}
+        #toast-close{
+          background:none;border:none;color:#bbf7d0;
+          font-size:.85rem;line-height:1;cursor:pointer;
+          padding:0 2px;opacity:.7;
+        }
+        #toast-close:hover{opacity:1;}
         </style>
         </head>
         <body>
 
-        <div id="toast">Saved ✓</div>
+        <div id="toast"><span id="toast-msg"></span><button id="toast-close" onclick="dismissToast()">&#x2715;</button></div>
         <div class="hdr">
           <span class="logo">&#127758; WorldDesk</span>
           <div class="tabs">
@@ -634,10 +641,15 @@ public static class LibraryHtml
         var _toastTimer=null;
         function showToast(msg){
           var t=document.getElementById('toast');
-          t.textContent=msg+' \u2713';
+          document.getElementById('toast-msg').textContent=msg+' \u2713';
           if(_toastTimer)clearTimeout(_toastTimer);
           t.classList.add('show');
           _toastTimer=setTimeout(function(){t.classList.remove('show');_toastTimer=null;},2200);
+        }
+        function dismissToast(){
+          var t=document.getElementById('toast');
+          t.classList.remove('show');
+          if(_toastTimer){clearTimeout(_toastTimer);_toastTimer=null;}
         }
         window.chrome.webview.addEventListener('message',function(ev){
           var m=JSON.parse(ev.data);
