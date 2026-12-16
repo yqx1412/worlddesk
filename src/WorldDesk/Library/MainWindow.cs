@@ -250,7 +250,22 @@ public sealed class MainWindow : Form
 
             case "removeWorld":
                 if (msg.Id != null)
-                    Invoke(() => { _library.Remove(msg.Id); RefreshWorlds(); });
+                    Invoke(() =>
+                    {
+                        string removedId = msg.Id;
+                        _library.Remove(removedId);
+                        // If the removed world was playing, switch to the first built-in.
+                        if (_activeWorldId == removedId)
+                        {
+                            WorldEntry? fallback = _library.BuiltIn.FirstOrDefault();
+                            if (fallback != null)
+                            {
+                                _activeWorldId = fallback.Id;
+                                WorldSelected?.Invoke(fallback);
+                            }
+                        }
+                        RefreshWorlds();
+                    });
                 break;
 
             case "installUpdate":
