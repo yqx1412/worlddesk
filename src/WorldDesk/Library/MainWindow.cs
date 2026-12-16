@@ -103,7 +103,7 @@ public sealed class MainWindow : Form
             // Show plain error text so the window still appears.
             using var lbl = new System.Windows.Forms.Label
             {
-                Text     = $"Library failed to load.\n\n{ex.Message}",
+                Text     = "Library failed to load. Try restarting WorldDesk.",
                 Dock     = DockStyle.Fill,
                 ForeColor = System.Drawing.Color.White,
                 Font      = new System.Drawing.Font("Segoe UI", 10f),
@@ -238,9 +238,11 @@ public sealed class MainWindow : Form
                             SwitchToImported();
                             _ = RunCheckAsync(ie);
                         }
-                        catch (ArgumentException ex)
+                        catch (ArgumentException)
                         {
-                            MessageBox.Show(this, ex.Message, "Invalid URL",
+                            MessageBox.Show(this,
+                                "Only http:// and https:// links are accepted.",
+                                "Invalid URL",
                                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         }
                     });
@@ -368,9 +370,11 @@ public sealed class MainWindow : Form
             SwitchToImported();
             _ = RunCheckAsync(e2);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            MessageBox.Show(this, ex.Message, "Import failed",
+            MessageBox.Show(this,
+                "Could not import the file. Make sure it is a valid HTML file and try again.",
+                "Import failed",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
@@ -396,9 +400,11 @@ public sealed class MainWindow : Form
             SwitchToImported();
             _ = RunCheckAsync(e2);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            MessageBox.Show(this, ex.Message, "Import failed",
+            MessageBox.Show(this,
+                "Could not import the folder. Make sure it contains a valid HTML file and try again.",
+                "Import failed",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
