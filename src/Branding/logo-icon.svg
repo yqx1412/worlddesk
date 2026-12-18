@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="sphere" cx="38%" cy="32%" r="65%">
+      <stop offset="0%"   stop-color="#818cf8"/>
+      <stop offset="45%"  stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </radialGradient>
+    <!-- Inner glow on the rounded rect -->
+    <radialGradient id="bgGlow" cx="38%" cy="32%" r="70%">
+      <stop offset="0%"   stop-color="#2a2060" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#09091a" stop-opacity="1"/>
+    </radialGradient>
+    <clipPath id="iconClip">
+      <rect x="0" y="0" width="512" height="512" rx="112"/>
+    </clipPath>
+    <clipPath id="sphereClip">
+      <circle cx="256" cy="256" r="168"/>
+    </clipPath>
+  </defs>
+
+  <!-- App icon rounded-rect background -->
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#bgGlow)" clip-path="url(#iconClip)"/>
+
+  <!-- Subtle vignette border inside -->
+  <rect x="0" y="0" width="512" height="512" rx="112"
+        fill="none" stroke="#6366f1" stroke-width="2" opacity="0.18" clip-path="url(#iconClip)"/>
+
+  <!-- Sphere body -->
+  <circle cx="256" cy="256" r="168" fill="url(#sphere)" clip-path="url(#iconClip)"/>
+
+  <!-- Latitude lines -->
+  <ellipse cx="256" cy="256" rx="168" ry="52"  fill="none" stroke="#a5b4fc" stroke-width="1.5" opacity="0.38" clip-path="url(#sphereClip)"/>
+  <ellipse cx="256" cy="256" rx="168" ry="102" fill="none" stroke="#a5b4fc" stroke-width="1.5" opacity="0.22" clip-path="url(#sphereClip)"/>
+  <ellipse cx="256" cy="256" rx="168" ry="145" fill="none" stroke="#a5b4fc" stroke-width="1.5" opacity="0.14" clip-path="url(#sphereClip)"/>
+
+  <!-- Longitude lines -->
+  <line x1="256" y1="88"  x2="256" y2="424" stroke="#a5b4fc" stroke-width="1.5" opacity="0.32" clip-path="url(#sphereClip)"/>
+  <line x1="88"  y1="256" x2="424" y2="256" stroke="#a5b4fc" stroke-width="1.5" opacity="0.32" clip-path="url(#sphereClip)"/>
+  <ellipse cx="256" cy="256" rx="84"  ry="168" fill="none" stroke="#a5b4fc" stroke-width="1.2" opacity="0.18" clip-path="url(#sphereClip)"/>
+  <ellipse cx="256" cy="256" rx="145" ry="168" fill="none" stroke="#a5b4fc" stroke-width="1.2" opacity="0.12" clip-path="url(#sphereClip)"/>
+
+  <!-- Specular highlight -->
+  <ellipse cx="216" cy="200" rx="52" ry="36" fill="white" opacity="0.12"/>
+  <ellipse cx="208" cy="192" rx="24" ry="17" fill="white" opacity="0.09"/>
+</svg>

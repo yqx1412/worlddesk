@@ -1,0 +1,16 @@
+bin/
+obj/
+*.user
+.vs/
+
+src/Installer/publish/
+src/Installer/layout/
+src/Installer/out/
+src/Installer/AssetGen/bin/
+src/Installer/AssetGen/obj/
+src/Installer/*.pfx
+
+tests/node_modules/
+tests/package-lock.json
+
+docs/

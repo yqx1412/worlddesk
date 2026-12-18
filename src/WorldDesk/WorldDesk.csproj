@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>WorldDesk</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>WorldDesk.ico</ApplicationIcon>
+    <Platforms>x64;arm64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>1.1.0</Version>
+    <AssemblyVersion>$(Version).0</AssemblyVersion>
+    <FileVersion>$(Version).0</FileVersion>
+    <!--
+      WinUI 3 is NOT used for Week 1 (wallpaper host + tray need no XAML).
+      It will be re-added in Week 3 for the settings/library window.
+      Until then, the app is a plain Win32 executable so it has no Windows
+      App Runtime dependency.
+    -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WebView2 Evergreen runtime (ships with Edge; available on all modern Windows) -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2651.64" />
+  </ItemGroup>
+
+    <PropertyGroup>
+    <!-- WinForms gives us Application.Run() as the STA message pump, which lets
+         WebView2's async init post its continuations back to the UI thread correctly.
+         No extra package needed: UseWindowsForms is part of .NET 8 on Windows. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+  </PropertyGroup>
+
+  <!-- Copy worlds to output -->
+  <ItemGroup>
+    <Content Include="Assets\TestWorld\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\abyssal-garden\**"
+             Exclude="Assets\abyssal-garden\source\**;Assets\abyssal-garden\.github\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>
+
+
+
+
+
+

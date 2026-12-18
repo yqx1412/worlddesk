@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+# Minimal default permissions: every job starts read-only.
+# Jobs that need more declare their own permissions block.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: windows-2022
+            rid: win-x64
+          - os: windows-11-arm
+            rid: win-arm64
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      # WebView2 ships with Edge on all three runners (x64 and ARM64).
+
+      - name: Restore
+        run: dotnet restore src/WorldDesk/WorldDesk.csproj -r ${{ matrix.rid }}
+
+      - name: Build
+        run: dotnet build src/WorldDesk/WorldDesk.csproj --configuration Release -r ${{ matrix.rid }} --no-restore --no-incremental
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: worlddesk-${{ matrix.rid }}-${{ matrix.os }}
+          path: src/WorldDesk/bin/Release/
+
+  smoke:
+    name: Smoke test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            build_os: windows-latest
+          - os: windows-11-arm
+            rid: win-arm64
+            build_os: windows-11-arm
+    runs-on: ${{ matrix.os }}
+    needs: build
+
+    steps:
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: worlddesk-${{ matrix.rid }}-${{ matrix.build_os }}
+          path: app-bin/
+
+      - name: Startup smoke test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem app-bin -Recurse -Filter WorldDesk.exe |
+                 Select-Object -First 1 -ExpandProperty FullName
+          if (-not $exe) { throw "WorldDesk.exe not found in artifact" }
+          Write-Host "Launching $exe ..."
+          $p = Start-Process -FilePath $exe -PassThru
+          Write-Host "PID $($p.Id) started. Waiting 10s..."
+          Start-Sleep 10
+          $p.Refresh()
+          if ($p.HasExited) {
+            throw "App exited with code $($p.ExitCode) — startup crash."
+          }
+          Write-Host "App still running after 10s. Smoke test passed."
+          $p.Kill()
+          $p.WaitForExit(5000) | Out-Null
+
+  playwright:
+    name: FPS monitor (windows-2022)
+    runs-on: windows-2022
+    needs: build
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: worlddesk-win-x64-windows-2022
+          path: app-bin/
+
+      - name: Install Playwright + Chromium
+        run: |
+          npm install playwright
+          npx playwright install chromium
+
+      - name: Start app
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem app-bin -Recurse -Filter WorldDesk.exe |
+                 Select-Object -First 1 -ExpandProperty FullName
+          if (-not $exe) { throw "WorldDesk.exe not found in artifact" }
+          Write-Host "Starting $exe"
+          Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 5
+
+      - name: Run FPS monitor
+        run: node tests/pw-monitor.mjs --skip-webgpu
